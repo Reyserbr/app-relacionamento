@@ -38,6 +38,11 @@ const CHECKOUT_URL = "/planos";
 const cleanDisplayTitle = (rawTitle: string) =>
   (rawTitle || "Leitura Astral").replace(/^[^\wÀ-ÿ]+/, "").trim() || "Leitura Astral";
 
+const filterNonEmptySessions = (list: ChatSession[]) =>
+  (Array.isArray(list) ? list : []).filter(
+    (s) => Array.isArray(s.messages) && s.messages.length > 0
+  );
+
 export default function MisticoChat() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
@@ -83,34 +88,36 @@ export default function MisticoChat() {
     let localSessions: ChatSession[] = [];
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) localSessions = JSON.parse(raw);
+      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
+    } catch (_) {}
+
+    setSessions(localSessions);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
     } catch (_) {}
 
     if (localSessions.length > 0) {
-      setSessions(localSessions);
       setActiveSessionId(localSessions[0].id);
       setMessages(localSessions[0].messages);
       setBonusLimit(localSessions[0].bonusLimit || 0);
-      if (localSessions[0].messages.length === 0) setShowQuestionnaire(true);
+      setShowQuestionnaire(false);
     } else {
-      createNewSession([], false);
-      setShowQuestionnaire(true);
+      startDraftSession(true);
     }
 
     fetch(`/api/history?key=${CLOUD_KEY}`)
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d.sessions) && d.sessions.length > 0) {
-          const hasCloudMessages = d.sessions.some((s: ChatSession) => s.messages?.length > 0);
-          const hasLocalMessages = localSessions.some((s) => s.messages?.length > 0);
-          if (hasCloudMessages && (!hasLocalMessages || d.sessions.length >= localSessions.length)) {
-            setSessions(d.sessions);
-            setActiveSessionId(d.sessions[0].id);
-            setMessages(d.sessions[0].messages || []);
-            setBonusLimit(d.sessions[0].bonusLimit || 0);
-            setShowQuestionnaire((d.sessions[0].messages || []).length === 0);
+        if (Array.isArray(d.sessions)) {
+          const cleanCloud = filterNonEmptySessions(d.sessions);
+          if (cleanCloud.length > 0 && cleanCloud.length >= localSessions.length) {
+            setSessions(cleanCloud);
+            setActiveSessionId(cleanCloud[0].id);
+            setMessages(cleanCloud[0].messages || []);
+            setBonusLimit(cleanCloud[0].bonusLimit || 0);
+            setShowQuestionnaire(false);
             try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(d.sessions));
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
             } catch (_) {}
           }
         }
@@ -137,6 +144,11 @@ export default function MisticoChat() {
   };
 
   const saveToHistory = (updatedMsgs: Message[], newBonus = bonusLimit) => {
+    if (!updatedMsgs || updatedMsgs.length === 0) return;
+
+    const targetId = activeSessionId || Date.now().toString();
+    if (!activeSessionId) setActiveSessionId(targetId);
+
     setSessions((prev) => {
       const firstUserMsg = updatedMsgs.find((m) => m.role === "user")?.content || "Leitura Astral";
       const cleanTitle =
@@ -152,17 +164,23 @@ export default function MisticoChat() {
       );
 
       const updatedSession: ChatSession = {
-        id: activeSessionId || Date.now().toString(),
-        title: updatedMsgs.length > 0 ? cleanTitle : "Leitura Astral",
-        updatedAt: new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        id: targetId,
+        title: cleanTitle,
+        updatedAt: new Date().toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
         messages: lightMessages,
         bonusLimit: newBonus,
       };
 
-      const exists = prev.some((s) => s.id === updatedSession.id);
+      const validPrev = filterNonEmptySessions(prev);
+      const exists = validPrev.some((s) => s.id === targetId);
       const nextSessions = exists
-        ? prev.map((s) => (s.id === updatedSession.id ? updatedSession : s))
-        : [updatedSession, ...prev];
+        ? validPrev.map((s) => (s.id === targetId ? updatedSession : s))
+        : [updatedSession, ...validPrev];
 
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSessions));
@@ -173,27 +191,14 @@ export default function MisticoChat() {
     });
   };
 
-  const createNewSession = (currentList = sessions, openQuiz = true) => {
+  const startDraftSession = (openQuiz = true) => {
     const newId = Date.now().toString();
-    const newSession: ChatSession = {
-      id: newId,
-      title: "Leitura Astral",
-      updatedAt: "Agora",
-      messages: [],
-      bonusLimit: 0,
-    };
-    const updated = [newSession, ...currentList];
-    setSessions(updated);
     setActiveSessionId(newId);
     setMessages([]);
     setBonusLimit(0);
     setStreamingMsgId(null);
     setIsSidebarOpen(false);
     if (openQuiz) setShowQuestionnaire(true);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch (_) {}
-    syncToCloud(updated);
   };
 
   const selectSession = (session: ChatSession) => {
@@ -202,7 +207,7 @@ export default function MisticoChat() {
     setBonusLimit(session.bonusLimit || 0);
     setStreamingMsgId(null);
     setIsSidebarOpen(false);
-    setShowQuestionnaire(session.messages.length === 0);
+    setShowQuestionnaire(false);
   };
 
   const deleteSession = (id: string, e: React.MouseEvent) => {
@@ -218,7 +223,7 @@ export default function MisticoChat() {
       if (filtered.length > 0) {
         selectSession(filtered[0]);
       } else {
-        createNewSession([]);
+        startDraftSession(false);
       }
     }
   };
@@ -499,7 +504,7 @@ export default function MisticoChat() {
         />
       )}
 
-      {/* SIDEBAR RETRÁTIL COM ÍCONES VETORIAIS */}
+      {/* SIDEBAR RETRÁTIL */}
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-40 bg-white dark:bg-[#110816] border-r border-purple-200/80 dark:border-purple-400/15 flex flex-col transition-all duration-200 ${
           isSidebarOpen ? "translate-x-0 w-[82%] max-w-[300px]" : "-translate-x-full lg:translate-x-0"
@@ -541,11 +546,11 @@ export default function MisticoChat() {
           </button>
         </div>
 
-        <div className="p-2.5 space-y-1.5 shrink-0">
+        <div className="p-2.5 space-y-1 shrink-0">
           <button
             type="button"
-            onClick={() => createNewSession()}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl bg-[#2a1438] hover:bg-[#381b4a] text-purple-100 border border-purple-300/20 font-semibold text-xs transition-all shadow-sm ${
+            onClick={() => startDraftSession(true)}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#2a1438] hover:bg-[#381b4a] text-purple-100 font-semibold text-xs transition-colors shadow-sm ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Nova Leitura Astral"
@@ -562,7 +567,7 @@ export default function MisticoChat() {
               setIsSidebarOpen(false);
               setShowQuestionnaire(true);
             }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Mapa dos Signos"
@@ -575,20 +580,20 @@ export default function MisticoChat() {
 
           <Link
             href="/chat/lilith"
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
-            title="Consultoria da Lilith"
+            title="Análises de Conversa"
           >
             <svg className="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
             </svg>
-            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Consultoria da Lilith</span>
+            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Análises de Conversa</span>
           </Link>
 
           <Link
             href="/chat/reconquista"
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Operação Reconquista"
@@ -600,43 +605,51 @@ export default function MisticoChat() {
           </Link>
         </div>
 
+        {/* HISTÓRICO PADRONIZADO */}
         <div
-          className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-1.5 border-t border-stone-100 dark:border-white/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-1 border-t border-stone-100 dark:border-white/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isDesktopCollapsed ? "lg:hidden" : ""
           }`}
         >
-          <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
             Minhas Leituras
           </p>
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              onClick={() => selectSession(s)}
-              className={`group flex items-center justify-between px-3 py-2.5 rounded-2xl cursor-pointer transition-all text-left border ${
-                s.id === activeSessionId
-                  ? "bg-purple-50/90 dark:bg-[#241230] border-purple-200 dark:border-purple-400/30 text-purple-950 dark:text-purple-200 font-medium"
-                  : "border-transparent hover:bg-stone-100 dark:hover:bg-white/5 text-stone-700 dark:text-stone-300"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 truncate pr-2">
-                <svg className="w-3.5 h-3.5 text-purple-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-                </svg>
-                <div className="truncate">
-                  <p className="text-xs truncate">{cleanDisplayTitle(s.title)}</p>
-                  <span className="text-[10px] text-stone-400 dark:text-stone-500">{s.updatedAt}</span>
+          {sessions.length === 0 ? (
+            <p className="px-2.5 py-3 text-[11px] text-stone-400 dark:text-stone-500">
+              Suas leituras aparecerão aqui assim que você enviar a primeira pergunta.
+            </p>
+          ) : (
+            sessions.map((s) => (
+              <div
+                key={s.id}
+                onClick={() => selectSession(s)}
+                className={`group flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors text-left ${
+                  s.id === activeSessionId
+                    ? "bg-purple-500/15 text-purple-950 dark:text-purple-100 font-medium"
+                    : "hover:bg-stone-100 dark:hover:bg-white/[0.06] text-stone-700 dark:text-stone-300"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1 pr-1.5">
+                  <svg className="w-3.5 h-3.5 text-purple-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs leading-tight truncate">{cleanDisplayTitle(s.title)}</p>
+                    <span className="text-[10px] leading-tight text-stone-400 dark:text-stone-500 block mt-0.5">
+                      {s.updatedAt}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              {sessions.length > 1 && (
                 <button
                   onClick={(e) => deleteSession(s.id, e)}
-                  className="opacity-60 lg:opacity-0 lg:group-hover:opacity-100 text-stone-400 hover:text-purple-700 text-xs px-1.5"
+                  className="opacity-60 lg:opacity-0 lg:group-hover:opacity-100 text-stone-400 hover:text-purple-500 text-xs px-1 shrink-0 transition-opacity"
+                  title="Excluir leitura"
                 >
                   ✕
                 </button>
-              )}
-            </div>
-          ))}
+              </div>
+            ))
+          )}
         </div>
 
         <div className={`p-3 border-t border-stone-100 dark:border-purple-400/10 flex items-center justify-between text-xs text-stone-500 ${isDesktopCollapsed ? "lg:justify-center" : ""}`}>
@@ -741,7 +754,7 @@ export default function MisticoChat() {
                 Astrologia do Amor, Signos & Tarot
               </h2>
               <p className="text-stone-500 dark:text-stone-300/80 max-w-md text-xs sm:text-sm leading-relaxed">
-                Descubra a compatibilidade dos signos de vocês, gere o Mapa Astral da mente do seu parceiro(a) ou consulte seu Horóscopo Amoroso do dia.
+                Descubra a compatibilidade dos signos de vocês, o que essa pessoa esconde por trás do orgulho ou consulte o Tarot para o momento de vocês.
               </p>
               <button
                 onClick={() => setShowQuestionnaire(true)}
@@ -986,7 +999,7 @@ export default function MisticoChat() {
         </footer>
       </div>
 
-      {/* MODAL DO QUESTIONÁRIO DE ASTROLOGIA, SIGNOS & MAPA DO PARCEIRO */}
+      {/* MODAL DO QUESTIONÁRIO DE ASTROLOGIA */}
       {showQuestionnaire && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-[#1a0d24] border border-purple-200 dark:border-purple-400/25 rounded-3xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-auto max-h-[90dvh] overflow-y-auto">

@@ -38,6 +38,11 @@ const CHECKOUT_URL = "/planos";
 const cleanDisplayTitle = (rawTitle: string) =>
   (rawTitle || "Caso de Reconquista").replace(/^[^\wÀ-ÿ]+/, "").trim() || "Caso de Reconquista";
 
+const filterNonEmptySessions = (list: ChatSession[]) =>
+  (Array.isArray(list) ? list : []).filter(
+    (s) => Array.isArray(s.messages) && s.messages.length > 0
+  );
+
 export default function ReconquistaChat() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
@@ -89,34 +94,36 @@ export default function ReconquistaChat() {
     let localSessions: ChatSession[] = [];
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) localSessions = JSON.parse(raw);
+      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
+    } catch (_) {}
+
+    setSessions(localSessions);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
     } catch (_) {}
 
     if (localSessions.length > 0) {
-      setSessions(localSessions);
       setActiveSessionId(localSessions[0].id);
       setMessages(localSessions[0].messages);
       setBonusLimit(localSessions[0].bonusLimit || 0);
-      if (localSessions[0].messages.length === 0) setShowQuestionnaire(true);
+      setShowQuestionnaire(false);
     } else {
-      createNewSession([], false);
-      setShowQuestionnaire(true);
+      startDraftSession(true);
     }
 
     fetch(`/api/history?key=${CLOUD_KEY}`)
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d.sessions) && d.sessions.length > 0) {
-          const hasCloudMessages = d.sessions.some((s: ChatSession) => s.messages?.length > 0);
-          const hasLocalMessages = localSessions.some((s) => s.messages?.length > 0);
-          if (hasCloudMessages && (!hasLocalMessages || d.sessions.length >= localSessions.length)) {
-            setSessions(d.sessions);
-            setActiveSessionId(d.sessions[0].id);
-            setMessages(d.sessions[0].messages || []);
-            setBonusLimit(d.sessions[0].bonusLimit || 0);
-            setShowQuestionnaire((d.sessions[0].messages || []).length === 0);
+        if (Array.isArray(d.sessions)) {
+          const cleanCloud = filterNonEmptySessions(d.sessions);
+          if (cleanCloud.length > 0 && cleanCloud.length >= localSessions.length) {
+            setSessions(cleanCloud);
+            setActiveSessionId(cleanCloud[0].id);
+            setMessages(cleanCloud[0].messages || []);
+            setBonusLimit(cleanCloud[0].bonusLimit || 0);
+            setShowQuestionnaire(false);
             try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(d.sessions));
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
             } catch (_) {}
           }
         }
@@ -143,6 +150,11 @@ export default function ReconquistaChat() {
   };
 
   const saveToHistory = (updatedMsgs: Message[], newBonus = bonusLimit) => {
+    if (!updatedMsgs || updatedMsgs.length === 0) return;
+
+    const targetId = activeSessionId || Date.now().toString();
+    if (!activeSessionId) setActiveSessionId(targetId);
+
     setSessions((prev) => {
       const firstUserMsg = updatedMsgs.find((m) => m.role === "user")?.content || "Caso de Reconquista";
       const cleanTitle =
@@ -158,17 +170,23 @@ export default function ReconquistaChat() {
       );
 
       const updatedSession: ChatSession = {
-        id: activeSessionId || Date.now().toString(),
-        title: updatedMsgs.length > 0 ? cleanTitle : "Caso de Reconquista",
-        updatedAt: new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        id: targetId,
+        title: cleanTitle,
+        updatedAt: new Date().toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
         messages: lightMessages,
         bonusLimit: newBonus,
       };
 
-      const exists = prev.some((s) => s.id === updatedSession.id);
+      const validPrev = filterNonEmptySessions(prev);
+      const exists = validPrev.some((s) => s.id === targetId);
       const nextSessions = exists
-        ? prev.map((s) => (s.id === updatedSession.id ? updatedSession : s))
-        : [updatedSession, ...prev];
+        ? validPrev.map((s) => (s.id === targetId ? updatedSession : s))
+        : [updatedSession, ...validPrev];
 
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSessions));
@@ -179,27 +197,14 @@ export default function ReconquistaChat() {
     });
   };
 
-  const createNewSession = (currentList = sessions, openQuiz = true) => {
+  const startDraftSession = (openQuiz = true) => {
     const newId = Date.now().toString();
-    const newSession: ChatSession = {
-      id: newId,
-      title: "Caso de Reconquista",
-      updatedAt: "Agora",
-      messages: [],
-      bonusLimit: 0,
-    };
-    const updated = [newSession, ...currentList];
-    setSessions(updated);
     setActiveSessionId(newId);
     setMessages([]);
     setBonusLimit(0);
     setStreamingMsgId(null);
     setIsSidebarOpen(false);
     if (openQuiz) setShowQuestionnaire(true);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch (_) {}
-    syncToCloud(updated);
   };
 
   const selectSession = (session: ChatSession) => {
@@ -208,7 +213,7 @@ export default function ReconquistaChat() {
     setBonusLimit(session.bonusLimit || 0);
     setStreamingMsgId(null);
     setIsSidebarOpen(false);
-    setShowQuestionnaire(session.messages.length === 0);
+    setShowQuestionnaire(false);
   };
 
   const deleteSession = (id: string, e: React.MouseEvent) => {
@@ -224,7 +229,7 @@ export default function ReconquistaChat() {
       if (filtered.length > 0) {
         selectSession(filtered[0]);
       } else {
-        createNewSession([]);
+        startDraftSession(false);
       }
     }
   };
@@ -511,7 +516,7 @@ export default function ReconquistaChat() {
         />
       )}
 
-      {/* SIDEBAR RETRÁTIL COM ÍCONES VETORIAIS */}
+      {/* SIDEBAR RETRÁTIL */}
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-40 bg-white dark:bg-[#14080e] border-r border-stone-200/80 dark:border-rose-300/10 flex flex-col transition-all duration-200 ${
           isSidebarOpen ? "translate-x-0 w-[82%] max-w-[300px]" : "-translate-x-full lg:translate-x-0"
@@ -553,11 +558,11 @@ export default function ReconquistaChat() {
           </button>
         </div>
 
-        <div className="p-2.5 space-y-1.5 shrink-0">
+        <div className="p-2.5 space-y-1 shrink-0">
           <button
             type="button"
-            onClick={() => createNewSession()}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl bg-[#381826] hover:bg-[#4a2033] text-rose-100 border border-rose-300/20 font-semibold text-xs transition-all shadow-sm ${
+            onClick={() => startDraftSession(true)}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#381826] hover:bg-[#4a2033] text-rose-100 font-semibold text-xs transition-colors shadow-sm ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Novo Caso de Reconquista"
@@ -574,7 +579,7 @@ export default function ReconquistaChat() {
               setIsSidebarOpen(false);
               setShowQuestionnaire(true);
             }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Abrir Ficha do Caso"
@@ -587,20 +592,20 @@ export default function ReconquistaChat() {
 
           <Link
             href="/chat/lilith"
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
-            title="Consultoria da Lilith"
+            title="Análises de Conversa"
           >
             <svg className="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
             </svg>
-            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Consultoria da Lilith</span>
+            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Análises de Conversa</span>
           </Link>
 
           <Link
             href="/chat/mistico"
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Oráculo Astral"
@@ -612,44 +617,51 @@ export default function ReconquistaChat() {
           </Link>
         </div>
 
+        {/* HISTÓRICO PADRONIZADO */}
         <div
-          className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-1.5 border-t border-stone-100 dark:border-white/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-1 border-t border-stone-100 dark:border-white/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isDesktopCollapsed ? "lg:hidden" : ""
           }`}
         >
-          <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
             Meus Casos de Reconquista
           </p>
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              onClick={() => selectSession(s)}
-              className={`group flex items-center justify-between px-3 py-2.5 rounded-2xl cursor-pointer transition-all text-left border ${
-                s.id === activeSessionId
-                  ? "bg-rose-50/90 dark:bg-[#2a131e] border-rose-200 dark:border-rose-400/30 text-rose-950 dark:text-rose-200 font-medium"
-                  : "border-transparent hover:bg-stone-100 dark:hover:bg-white/5 text-stone-700 dark:text-stone-300"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 truncate pr-2">
-                <svg className="w-3.5 h-3.5 text-rose-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
-                </svg>
-                <div className="truncate">
-                  <p className="text-xs truncate">{cleanDisplayTitle(s.title)}</p>
-                  <span className="text-[10px] text-stone-400 dark:text-stone-500">{s.updatedAt}</span>
+          {sessions.length === 0 ? (
+            <p className="px-2.5 py-3 text-[11px] text-stone-400 dark:text-stone-500">
+              Seus casos aparecerão aqui assim que você enviar a primeira mensagem.
+            </p>
+          ) : (
+            sessions.map((s) => (
+              <div
+                key={s.id}
+                onClick={() => selectSession(s)}
+                className={`group flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors text-left ${
+                  s.id === activeSessionId
+                    ? "bg-rose-500/15 text-rose-950 dark:text-rose-100 font-medium"
+                    : "hover:bg-stone-100 dark:hover:bg-white/[0.06] text-stone-700 dark:text-stone-300"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1 pr-1.5">
+                  <svg className="w-3.5 h-3.5 text-rose-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs leading-tight truncate">{cleanDisplayTitle(s.title)}</p>
+                    <span className="text-[10px] leading-tight text-stone-400 dark:text-stone-500 block mt-0.5">
+                      {s.updatedAt}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              {sessions.length > 1 && (
                 <button
                   onClick={(e) => deleteSession(s.id, e)}
-                  className="opacity-60 lg:opacity-0 lg:group-hover:opacity-100 text-stone-400 hover:text-rose-700 text-xs px-1.5"
+                  className="opacity-60 lg:opacity-0 lg:group-hover:opacity-100 text-stone-400 hover:text-rose-500 text-xs px-1 shrink-0 transition-opacity"
                   title="Excluir caso"
                 >
                   ✕
                 </button>
-              )}
-            </div>
-          ))}
+              </div>
+            ))
+          )}
         </div>
 
         <div className={`p-3 border-t border-stone-100 dark:border-rose-300/10 flex items-center justify-between text-xs text-stone-500 ${isDesktopCollapsed ? "lg:justify-center" : ""}`}>
@@ -754,7 +766,7 @@ export default function ReconquistaChat() {
                 Operação Reconquista
               </h2>
               <p className="text-stone-500 dark:text-stone-300/80 max-w-md text-xs sm:text-sm leading-relaxed">
-                Preencha a ficha de diagnóstico para uma análise cirúrgica, grave um áudio desabafando ou aperte <strong>Ctrl+V para colar um ou mais prints</strong> da conversa.
+                Preencha a ficha do seu caso para receber uma orientação precisa, grave um áudio desabafando ou aperte <strong>Ctrl+V para colar prints</strong> da conversa.
               </p>
               <button
                 onClick={() => setShowQuestionnaire(true)}
@@ -875,7 +887,7 @@ export default function ReconquistaChat() {
                   </p>
                   <p className="text-[11px] text-rose-100">
                     {canUnlockMoreWithAds
-                      ? "Assista 1 anúncio rápido para liberar +1 análise ou desbloqueie o Protocolo VIP completo."
+                      ? "Assista 1 anúncio rápido para liberar +1 análise ou desbloqueie o Plano VIP completo."
                       : "Para acessar a estratégia completa de reconquista e continuar conversando sem limites, torne-se VIP."}
                   </p>
                 </div>
@@ -884,7 +896,7 @@ export default function ReconquistaChat() {
                   onClick={() => setShowPaywallModal(true)}
                   className="w-full sm:w-auto px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs rounded-xl shadow transition-colors shrink-0"
                 >
-                  {canUnlockMoreWithAds ? "Liberar +1 ou VIP" : "Desbloquear Protocolo VIP"}
+                  {canUnlockMoreWithAds ? "Liberar +1 ou VIP" : "Desbloquear Acesso VIP"}
                 </button>
               </div>
             ) : (
@@ -1010,7 +1022,7 @@ export default function ReconquistaChat() {
             <div className="flex items-start justify-between gap-3 mb-3">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-widest text-rose-600 dark:text-rose-400">
-                  Mapeamento Comportamental • Opcional
+                  Mapeamento do Caso • Opcional
                 </span>
                 <h3 className="text-xl sm:text-2xl font-serif font-bold text-stone-900 dark:text-white mt-0.5">
                   Ficha de Diagnóstico da Reconquista
@@ -1026,7 +1038,7 @@ export default function ReconquistaChat() {
             </div>
 
             <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-400/30 rounded-2xl p-3 mb-5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-              <strong>Importante:</strong> Todos os campos são opcionais e você pode pular este questionário se preferir, mas <strong>quanto mais detalhes preencher, mais cirúrgica e precisa será a estratégia da IA</strong>. Pular pode comprometer a profundidade da análise inicial.
+              <strong>Importante:</strong> Todos os campos são opcionais e você pode pular este questionário se preferir, mas <strong>quanto mais detalhes preencher, mais precisa e personalizada será a orientação da IA</strong>.
             </div>
 
             <form onSubmit={handleQuizSubmit} className="space-y-3.5 text-xs sm:text-sm">
@@ -1171,10 +1183,10 @@ export default function ReconquistaChat() {
         checkoutUrl={CHECKOUT_URL}
         theme="rose"
         badgeText="Módulo Avançado • Reconquiste"
-        titleText="Desbloqueie o Protocolo de Reconquista"
+        titleText="Desbloqueie a Estratégia Completa de Reconquista"
         rewardLabel={`+1 Análise Grátis (${totalAllowed}/${MAX_TOTAL_FREE_REQUESTS})`}
         canWatchAd={canUnlockMoreWithAds}
-        maxReachedText="Você atingiu o limite máximo de 10 análises com anúncios no módulo de Reconquista. Desbloqueie o Protocolo VIP para acessar a estratégia completa e mensagens ilimitadas."
+        maxReachedText="Você atingiu o limite máximo de 10 análises com anúncios no módulo de Reconquista. Desbloqueie o acesso VIP para continuar sem limites."
       />
     </div>
   );

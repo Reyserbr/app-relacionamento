@@ -277,6 +277,11 @@ const CHECKOUT_URL = "/planos";
 const cleanDisplayTitle = (rawTitle: string) =>
   (rawTitle || "Nova Consulta").replace(/^[^\wÀ-ÿ]+/, "").trim() || "Nova Consulta";
 
+const filterNonEmptySessions = (list: ChatSession[]) =>
+  (Array.isArray(list) ? list : []).filter(
+    (s) => Array.isArray(s.messages) && s.messages.length > 0
+  );
+
 export default function LilithChat() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>("");
@@ -305,6 +310,7 @@ export default function LilithChat() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const initialPromptHandledRef = useRef(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -319,55 +325,64 @@ export default function LilithChat() {
     let localSessions: ChatSession[] = [];
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) localSessions = JSON.parse(raw);
+      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
+    } catch (_) {}
+
+    setSessions(localSessions);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
     } catch (_) {}
 
     const params = new URLSearchParams(window.location.search);
     const action = params.get("action");
+    const urlPrompt = params.get("prompt")?.trim() || "";
+    let quickPrompt = urlPrompt;
+    if (!quickPrompt) {
+      try {
+        quickPrompt = sessionStorage.getItem("lilith_quick_prompt")?.trim() || "";
+      } catch (_) {}
+    }
 
-    if (action) {
-      const newId = Date.now().toString();
-      const toolPicked = TOOL_CONFIGS[action] || TOOL_CONFIGS.analise;
-      const newSession: ChatSession = {
-        id: newId,
-        title: toolPicked.title,
-        updatedAt: "Agora",
-        messages: [],
-        bonusLimit: 0,
-      };
-      const updated = [newSession, ...localSessions];
-      setSessions(updated);
-      setActiveSessionId(newId);
+    if (quickPrompt && !initialPromptHandledRef.current) {
+      initialPromptHandledRef.current = true;
+      try {
+        sessionStorage.removeItem("lilith_quick_prompt");
+      } catch (_) {}
+      const draftId = Date.now().toString();
+      setActiveSessionId(draftId);
       setMessages([]);
       setBonusLimit(0);
-      openToolModal(toolPicked);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      } catch (_) {}
+      window.history.replaceState(null, "", "/chat/lilith");
+      setTimeout(() => {
+        sendRawMessage(quickPrompt, [], draftId, []);
+      }, 60);
+    } else if (action) {
+      const toolPicked = TOOL_CONFIGS[action] || TOOL_CONFIGS.analise;
+      startDraftSession(toolPicked);
       window.history.replaceState(null, "", "/chat/lilith");
     } else if (localSessions.length > 0) {
-      setSessions(localSessions);
       setActiveSessionId(localSessions[0].id);
       setMessages(localSessions[0].messages);
       setBonusLimit(localSessions[0].bonusLimit || 0);
     } else {
-      createNewSession([], null);
+      startDraftSession(null);
     }
 
     fetch(`/api/history?key=${CLOUD_KEY}`)
       .then((r) => r.json())
       .then((d) => {
-        if (!action && Array.isArray(d.sessions) && d.sessions.length > 0) {
-          const hasCloudMessages = d.sessions.some((s: ChatSession) => s.messages?.length > 0);
-          const hasLocalMessages = localSessions.some((s) => s.messages?.length > 0);
-          if (hasCloudMessages && (!hasLocalMessages || d.sessions.length >= localSessions.length)) {
-            setSessions(d.sessions);
-            setActiveSessionId(d.sessions[0].id);
-            setMessages(d.sessions[0].messages || []);
-            setBonusLimit(d.sessions[0].bonusLimit || 0);
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(d.sessions));
-            } catch (_) {}
+        if (Array.isArray(d.sessions)) {
+          const cleanCloud = filterNonEmptySessions(d.sessions);
+          if (!action && !quickPrompt && cleanCloud.length > 0) {
+            if (cleanCloud.length >= localSessions.length) {
+              setSessions(cleanCloud);
+              setActiveSessionId(cleanCloud[0].id);
+              setMessages(cleanCloud[0].messages || []);
+              setBonusLimit(cleanCloud[0].bonusLimit || 0);
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
+              } catch (_) {}
+            }
           }
         }
       })
@@ -406,7 +421,16 @@ export default function LilithChat() {
     }).catch(() => {});
   };
 
-  const saveToHistory = (updatedMsgs: Message[], newBonus = bonusLimit) => {
+  const saveToHistory = (
+    updatedMsgs: Message[],
+    newBonus = bonusLimit,
+    overrideSessionId?: string
+  ) => {
+    if (!updatedMsgs || updatedMsgs.length === 0) return;
+
+    const targetId = overrideSessionId || activeSessionId || Date.now().toString();
+    if (!activeSessionId) setActiveSessionId(targetId);
+
     setSessions((prev) => {
       const firstUserMsg = updatedMsgs.find((m) => m.role === "user")?.content || "Nova Consulta";
       const cleanTitle =
@@ -422,17 +446,23 @@ export default function LilithChat() {
       );
 
       const updatedSession: ChatSession = {
-        id: activeSessionId || Date.now().toString(),
-        title: updatedMsgs.length > 0 ? cleanTitle : "Nova Consulta",
-        updatedAt: new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        id: targetId,
+        title: cleanTitle,
+        updatedAt: new Date().toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
         messages: lightMessages,
         bonusLimit: newBonus,
       };
 
-      const exists = prev.some((s) => s.id === updatedSession.id);
+      const validPrev = filterNonEmptySessions(prev);
+      const exists = validPrev.some((s) => s.id === targetId);
       const nextSessions = exists
-        ? prev.map((s) => (s.id === updatedSession.id ? updatedSession : s))
-        : [updatedSession, ...prev];
+        ? validPrev.map((s) => (s.id === targetId ? updatedSession : s))
+        : [updatedSession, ...validPrev];
 
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSessions));
@@ -443,17 +473,8 @@ export default function LilithChat() {
     });
   };
 
-  const createNewSession = (currentList = sessions, pickedTool: ToolConfig | null = null) => {
+  const startDraftSession = (pickedTool: ToolConfig | null = null) => {
     const newId = Date.now().toString();
-    const newSession: ChatSession = {
-      id: newId,
-      title: pickedTool ? pickedTool.title : "Nova Consulta",
-      updatedAt: "Agora",
-      messages: [],
-      bonusLimit: 0,
-    };
-    const updated = [newSession, ...currentList];
-    setSessions(updated);
     setActiveSessionId(newId);
     setMessages([]);
     setBonusLimit(0);
@@ -464,11 +485,6 @@ export default function LilithChat() {
     if (pickedTool) {
       openToolModal(pickedTool);
     }
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch (_) {}
-    syncToCloud(updated);
   };
 
   const selectSession = (session: ChatSession) => {
@@ -492,7 +508,7 @@ export default function LilithChat() {
       if (filtered.length > 0) {
         selectSession(filtered[0]);
       } else {
-        createNewSession([], null);
+        startDraftSession(null);
       }
     }
   };
@@ -675,12 +691,20 @@ export default function LilithChat() {
     });
   };
 
-  const sendRawMessage = async (textToSend: string, attachListToSend: Attachment[] = []) => {
+  const sendRawMessage = async (
+    textToSend: string,
+    attachListToSend: Attachment[] = [],
+    overrideSessionId?: string,
+    overrideBaseMessages?: Message[]
+  ) => {
     if (isLimitReached) {
       setShowPaywallModal(true);
       return;
     }
     if ((!textToSend.trim() && attachListToSend.length === 0) || isLoading) return;
+
+    const currentSessionId = overrideSessionId || activeSessionId || Date.now().toString();
+    const baseMsgs = overrideBaseMessages ?? messages;
 
     const userMsg: Message = {
       id: Date.now().toString(),
@@ -694,9 +718,9 @@ export default function LilithChat() {
       attachments: attachListToSend.length > 0 ? attachListToSend : undefined,
     };
 
-    const updatedMessages = [...messages, userMsg];
+    const updatedMessages = [...baseMsgs, userMsg];
     setMessages(updatedMessages);
-    saveToHistory(updatedMessages);
+    saveToHistory(updatedMessages, bonusLimit, currentSessionId);
     setInput("");
     setAttachments([]);
     setIsLoading(true);
@@ -721,7 +745,7 @@ export default function LilithChat() {
         },
       ];
       setMessages(withReply);
-      saveToHistory(withReply);
+      saveToHistory(withReply, bonusLimit, currentSessionId);
     } catch (err) {
       const withError: Message[] = [
         ...updatedMessages,
@@ -772,7 +796,6 @@ export default function LilithChat() {
 
     if (partes.length === 0 && attachments.length === 0) return;
 
-    // Dispara o Intersticial do AdMob apenas 1x por sessão pós-ficha (no App Android)
     if (!isPremium) {
       showPostFormInterstitialOnce();
     }
@@ -795,7 +818,7 @@ export default function LilithChat() {
         />
       )}
 
-      {/* BARRA LATERAL RETRÁTIL COM ÍCONES VETORIAIS */}
+      {/* BARRA LATERAL RETRÁTIL */}
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-40 bg-white dark:bg-[#14080e] border-r border-stone-200/80 dark:border-rose-300/10 flex flex-col transition-all duration-200 ${
           isSidebarOpen ? "translate-x-0 w-[82%] max-w-[300px]" : "-translate-x-full lg:translate-x-0"
@@ -837,17 +860,14 @@ export default function LilithChat() {
           </button>
         </div>
 
-        <div className="p-2.5 space-y-1.5 shrink-0">
+        <div className="p-2.5 space-y-1 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              setIsSidebarOpen(false);
-              setShowCaseSelector(true);
-            }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl bg-[#381826] hover:bg-[#4a2033] text-rose-100 border border-rose-300/20 font-semibold text-xs transition-all shadow-sm ${
+            onClick={() => startDraftSession(null)}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#381826] hover:bg-[#4a2033] text-rose-100 font-semibold text-xs transition-colors shadow-sm ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
-            title="Nova Análise com a Lilith"
+            title="Nova Análise"
           >
             <svg className="w-4 h-4 text-rose-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -861,20 +881,20 @@ export default function LilithChat() {
               setIsSidebarOpen(false);
               setShowCaseSelector(true);
             }}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
-            title="Ferramentas da Lilith"
+            title="Análises de Conversa"
           >
             <svg className="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
             </svg>
-            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Ferramentas da Lilith</span>
+            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Análises de Conversa</span>
           </button>
 
           <Link
             href="/chat/reconquista"
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Operação Reconquista"
@@ -887,7 +907,7 @@ export default function LilithChat() {
 
           <Link
             href="/chat/mistico"
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5 text-xs font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/[0.06] text-xs font-medium transition-colors ${
               isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
             }`}
             title="Oráculo Astral"
@@ -899,44 +919,51 @@ export default function LilithChat() {
           </Link>
         </div>
 
+        {/* HISTÓRICO PADRONIZADO */}
         <div
-          className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-1.5 border-t border-stone-100 dark:border-white/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-1 border-t border-stone-100 dark:border-white/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
             isDesktopCollapsed ? "lg:hidden" : ""
           }`}
         >
-          <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+          <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
             Minhas Consultas
           </p>
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              onClick={() => selectSession(s)}
-              className={`group flex items-center justify-between px-3 py-2.5 rounded-2xl cursor-pointer transition-all text-left border ${
-                s.id === activeSessionId
-                  ? "bg-rose-50/90 dark:bg-[#2a131e] border-rose-200 dark:border-rose-400/30 text-rose-950 dark:text-rose-200 font-medium"
-                  : "border-transparent hover:bg-stone-100 dark:hover:bg-white/5 text-stone-700 dark:text-stone-300"
-              }`}
-            >
-              <div className="flex items-center gap-2.5 truncate pr-2">
-                <svg className="w-3.5 h-3.5 text-rose-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
-                <div className="truncate">
-                  <p className="text-xs truncate">{cleanDisplayTitle(s.title)}</p>
-                  <span className="text-[10px] text-stone-400 dark:text-stone-500">{s.updatedAt}</span>
+          {sessions.length === 0 ? (
+            <p className="px-2.5 py-3 text-[11px] text-stone-400 dark:text-stone-500">
+              Suas conversas aparecerão aqui assim que você enviar a primeira mensagem.
+            </p>
+          ) : (
+            sessions.map((s) => (
+              <div
+                key={s.id}
+                onClick={() => selectSession(s)}
+                className={`group flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors text-left ${
+                  s.id === activeSessionId
+                    ? "bg-rose-500/15 text-rose-950 dark:text-rose-100 font-medium"
+                    : "hover:bg-stone-100 dark:hover:bg-white/[0.06] text-stone-700 dark:text-stone-300"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1 pr-1.5">
+                  <svg className="w-3.5 h-3.5 text-rose-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs leading-tight truncate">{cleanDisplayTitle(s.title)}</p>
+                    <span className="text-[10px] leading-tight text-stone-400 dark:text-stone-500 block mt-0.5">
+                      {s.updatedAt}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              {sessions.length > 1 && (
                 <button
                   onClick={(e) => deleteSession(s.id, e)}
-                  className="opacity-60 lg:opacity-0 lg:group-hover:opacity-100 text-stone-400 hover:text-rose-700 text-xs px-1.5"
+                  className="opacity-60 lg:opacity-0 lg:group-hover:opacity-100 text-stone-400 hover:text-rose-500 text-xs px-1 shrink-0 transition-opacity"
                   title="Excluir consulta"
                 >
                   ✕
                 </button>
-              )}
-            </div>
-          ))}
+              </div>
+            ))
+          )}
         </div>
 
         <div className={`p-3 border-t border-stone-100 dark:border-rose-300/10 flex items-center justify-between text-xs text-stone-500 ${isDesktopCollapsed ? "lg:justify-center" : ""}`}>
@@ -991,7 +1018,7 @@ export default function LilithChat() {
               type="button"
               onClick={() => setShowCaseSelector(true)}
               className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-[#28121d] border border-stone-200/70 dark:border-rose-300/15 hover:bg-rose-100 dark:hover:bg-[#381826] text-stone-700 dark:text-stone-200 flex items-center justify-center transition-colors"
-              title="Escolher Ferramenta da Lilith"
+              title="Escolher Análise de Conversa"
             >
               <svg className="w-4 h-4 text-rose-500 dark:text-rose-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
@@ -1036,10 +1063,10 @@ export default function LilithChat() {
                 </svg>
               </div>
               <h2 className="text-2xl sm:text-3xl font-serif font-bold text-stone-800 dark:text-stone-100">
-                Selecione a ferramenta para iniciar
+                Como a Lilith pode te ajudar agora?
               </h2>
               <p className="text-stone-500 dark:text-stone-300/80 max-w-md text-xs sm:text-sm leading-relaxed">
-                Cada módulo possui uma ficha exclusiva para calibrar o diagnóstico da Lilith com precisão cirúrgica:
+                Escolha abaixo o cenário que deseja analisar ou descreva a situação.
               </p>
 
               <div className="flex flex-wrap justify-center gap-2.5 max-w-xl pt-2">
@@ -1077,7 +1104,6 @@ export default function LilithChat() {
                     attachment={m.attachment}
                     attachments={m.attachments}
                   />
-                  {/* Bloco Inline 300x250 ("Nativo") após cada resposta da IA */}
                   {!isPremium && (
                     <AdBanner format="rectangle" slotId="LILITH_CHAT_INLINE" />
                   )}
@@ -1290,20 +1316,20 @@ export default function LilithChat() {
         </footer>
       </div>
 
-      {/* MODAL DE ESCOLHA DE FERRAMENTA DA LILITH */}
+      {/* MODAL DE ESCOLHA DE ANÁLISE */}
       {showCaseSelector && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-[#1c0d15] border border-rose-200 dark:border-rose-300/20 rounded-3xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-auto max-h-[90dvh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-rose-600 dark:text-rose-400 block">
-                  Consultoria da Lilith • LilithLove
+                  Análises de Conversa • LilithLove
                 </span>
                 <h3 className="text-xl sm:text-2xl font-serif font-bold text-stone-900 dark:text-white mt-0.5">
-                  Qual ferramenta vamos ativar agora?
+                  Como a Lilith pode te ajudar agora?
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 mt-1">
-                  Escolha a função abaixo para abrir a ficha exclusiva de calibragem:
+                  Escolha abaixo o cenário que deseja analisar:
                 </p>
               </div>
               <button
@@ -1320,7 +1346,7 @@ export default function LilithChat() {
                 <button
                   key={t.key}
                   type="button"
-                  onClick={() => createNewSession(sessions, t)}
+                  onClick={() => startDraftSession(t)}
                   className="flex items-start gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-[#28121d] hover:bg-rose-50 dark:hover:bg-[#381826] border border-stone-200/80 dark:border-rose-300/15 hover:border-rose-300 dark:hover:border-rose-400/40 text-left transition-all group"
                 >
                   <div className="w-10 h-10 rounded-xl bg-rose-500/10 dark:bg-white/10 flex items-center justify-center text-rose-600 dark:text-rose-300 shrink-0 group-hover:scale-110 transition-transform">
@@ -1365,7 +1391,7 @@ export default function LilithChat() {
         </div>
       )}
 
-      {/* MODAL DA FICHA EXCLUSIVA DE CADA FERRAMENTA */}
+      {/* MODAL DA FICHA DE ANÁLISE */}
       {activeTool && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white dark:bg-[#1c0d15] border border-rose-200 dark:border-rose-300/25 rounded-3xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-auto max-h-[92dvh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
