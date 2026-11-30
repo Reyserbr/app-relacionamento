@@ -116,69 +116,82 @@ export default function Home() {
 
       {isLoaded && userId ? (
         <div className="relative w-full overflow-hidden flex-1">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-gradient-to-b from-rose-500/10 via-rose-500/5 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[320px] bg-gradient-to-b from-rose-500/10 via-rose-500/5 to-transparent" />
 
-          <div className="relative w-full max-w-4xl px-4 sm:px-6 py-6 sm:py-10 mx-auto flex flex-col items-center">
-            {/* TOPO MODERNO ESTILO CHATGPT */}
-            <div className="w-full max-w-2xl text-center mb-6">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-rose-300 mb-3">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" />
-                Conselheiro Amoroso IA
-              </span>
-
-              <h1 className="text-2xl sm:text-4xl font-serif font-bold tracking-tight text-white mb-4">
-                Como posso virar o jogo por você hoje?
+          <div className="relative w-full max-w-3xl px-4 sm:px-6 pt-8 pb-10 sm:pt-12 mx-auto flex flex-col items-center">
+            {/* TOPO CLEAN ESTILO CHATGPT */}
+            <div className="w-full max-w-2xl text-center mb-7">
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white mb-5">
+                Como posso ajudar você hoje?
               </h1>
 
-              {/* CAIXA DE PROMPT RÁPIDO */}
+              {/* CAIXA DE PROMPT LIMPA — ZERO LINHAS VAZADAS */}
               <form
                 onSubmit={handleQuickPromptSubmit}
-                className="w-full rounded-3xl bg-[#1d0e16] border border-white/12 focus-within:border-rose-500/60 shadow-xl p-2 pl-4 flex items-center gap-2 transition-all"
+                className="w-full rounded-full bg-[#22121a] hover:bg-[#27151e] focus-within:bg-[#27151e] px-2.5 py-2 flex items-center gap-2 shadow-xl shadow-black/30 transition-colors"
+                style={{ border: "1px solid rgba(255, 255, 255, 0.08)" }}
               >
+                <Link
+                  href="/chat/lilith?action=analise"
+                  title="Enviar print ou áudio"
+                  aria-label="Enviar print ou áudio"
+                  className="w-9 h-9 rounded-full hover:bg-white/10 text-stone-300 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                  </svg>
+                </Link>
+
                 <input
                   type="text"
                   value={quickPrompt}
                   onChange={(e) => setQuickPrompt(e.target.value)}
-                  placeholder="Cole a mensagem recebida ou conte o que aconteceu..."
-                  className="flex-1 bg-transparent text-xs sm:text-sm text-white placeholder-stone-400 focus:outline-none py-2"
+                  placeholder="Pergunte à Lilith ou cole uma mensagem..."
+                  className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-stone-400 px-1 py-1.5"
+                  style={{
+                    border: "none",
+                    outline: "none",
+                    boxShadow: "none",
+                    background: "transparent",
+                  }}
                 />
+
                 <button
                   type="submit"
-                  aria-label="Analisar agora"
-                  className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#8f1d42] to-[#b52654] hover:from-[#a1224b] hover:to-[#c72c5e] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 shadow transition-all"
+                  aria-label="Enviar para análise"
+                  className="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-md transition-colors"
                 >
-                  <span>Analisar</span>
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" />
                   </svg>
                 </button>
               </form>
 
-              {/* CHIPS DE COMANDO RÁPIDO */}
-              <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+              {/* ATALHOS RÁPIDOS SUTIS */}
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-3.5">
                 <Link
                   href="/chat/lilith?action=analise"
-                  className="px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-rose-500/15 border border-white/[0.08] text-[11px] font-medium text-stone-200 transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/10 text-xs font-medium text-stone-300 hover:text-white transition-colors"
                 >
-                  📸 Analisar print
+                  Analisar print
                 </Link>
                 <Link
                   href="/chat/reconquista"
-                  className="px-3 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-[11px] font-semibold text-rose-200 transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-xs font-medium text-rose-200 transition-colors"
                 >
-                  💔 Reverter término
+                  Reverter término
                 </Link>
                 <Link
                   href="/chat/lilith?action=red_flags"
-                  className="px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-rose-500/15 border border-white/[0.08] text-[11px] font-medium text-stone-200 transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/10 text-xs font-medium text-stone-300 hover:text-white transition-colors"
                 >
-                  🚩 Detectar Red Flags
+                  Detectar Red Flags
                 </Link>
                 <Link
                   href="/chat/mistico"
-                  className="px-3 py-1.5 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/25 text-[11px] font-medium text-purple-200 transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-purple-500/15 hover:bg-purple-500/25 text-xs font-medium text-purple-200 transition-colors"
                 >
-                  🌙 Signos & Tarot
+                  Signos & Tarot
                 </Link>
               </div>
             </div>
@@ -186,51 +199,53 @@ export default function Home() {
             {/* CARROSSEL DE BANNERS (GERENCIADO NO ADMIN) */}
             <PromoCarousel banners={banners} />
 
-            {/* COMANDOS & MÓDULOS EM GRADE COMPACTA */}
-            <div className="w-full space-y-3.5">
-              {/* DESTAQUE PRINCIPAL: OPERAÇÃO RECONQUISTA */}
+            {/* MÓDULOS GUIADOS (FORMULÁRIOS DE FILTRAGEM) — SUPERFÍCIES LIMPAS */}
+            <div className="w-full space-y-3">
+              {/* DESTAQUE: OPERAÇÃO RECONQUISTA */}
               <Link
                 href="/chat/reconquista"
-                className="w-full bg-gradient-to-br from-rose-950/85 via-[#2b0916] to-orange-950/60 p-4 sm:p-5 rounded-2xl border border-rose-400/35 hover:border-rose-400/65 transition-all flex items-center justify-between gap-3.5 shadow-md group"
+                className="w-full bg-gradient-to-r from-[#2c0e1c] via-[#250c18] to-[#1e0b14] hover:from-[#341122] hover:to-[#240d18] p-4 sm:p-5 rounded-2xl transition-all flex items-center justify-between gap-3.5 group"
+                style={{ border: "1px solid rgba(244, 63, 94, 0.22)" }}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-rose-500/20 border border-rose-400/35 flex items-center justify-center shrink-0 text-rose-300">
+                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center shrink-0 text-rose-400">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
                     </svg>
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm sm:text-base font-bold text-white leading-snug">
+                      <h2 className="text-sm sm:text-base font-semibold text-white leading-snug">
                         Operação Reconquista
                       </h2>
-                      <span className="bg-rose-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      <span className="bg-rose-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                         Urgente
                       </span>
                     </div>
-                    <p className="text-xs text-rose-100/80 line-clamp-2 mt-0.5">
-                      Protocolo de Contato Zero e a mensagem exata para reverter términos e afastamentos.
+                    <p className="text-xs text-stone-300/80 line-clamp-2 mt-0.5">
+                      Protocolo guiado de Contato Zero e a mensagem exata para reverter términos.
                     </p>
                   </div>
                 </div>
-                <span className="text-rose-300 text-lg shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <span className="text-rose-400 text-base shrink-0 group-hover:translate-x-0.5 transition-transform">
                   →
                 </span>
               </Link>
 
-              {/* GRADE 2x2 COMPACTA */}
+              {/* GRADE 2x2 LIMPA */}
               <div className="grid grid-cols-2 gap-3">
                 {/* 1. Radar no Instagram */}
                 <Link
                   href="/chat/lilith?action=instagram"
-                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl border border-white/[0.08] hover:border-rose-500/40 transition-all flex flex-col gap-2"
+                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl transition-colors flex flex-col gap-2"
+                  style={{ border: "1px solid rgba(255, 255, 255, 0.06)" }}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
                     </svg>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                  <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug">
                     Radar no Instagram
                   </h3>
                   <p className="text-[11px] sm:text-xs text-stone-400 leading-relaxed line-clamp-2">
@@ -241,14 +256,15 @@ export default function Home() {
                 {/* 2. Apps de Namoro */}
                 <Link
                   href="/chat/lilith?action=apps_match"
-                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl border border-white/[0.08] hover:border-rose-500/40 transition-all flex flex-col gap-2"
+                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl transition-colors flex flex-col gap-2"
+                  style={{ border: "1px solid rgba(255, 255, 255, 0.06)" }}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15.362 5.214A8.252 8.252 0 0112 21 8.25 8.25 0 016.038 7.048 8.287 8.287 0 009 9.6a8.983 8.983 0 013.361-6.867 8.21 8.21 0 003 2.48z" />
                     </svg>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                  <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug">
                     Apps de Namoro
                   </h3>
                   <p className="text-[11px] sm:text-xs text-stone-400 leading-relaxed line-clamp-2">
@@ -259,15 +275,16 @@ export default function Home() {
                 {/* 3. Perfil Magnético */}
                 <Link
                   href="/chat/lilith?action=otimizar_perfil"
-                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl border border-white/[0.08] hover:border-amber-500/40 transition-all flex flex-col gap-2"
+                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl transition-colors flex flex-col gap-2"
+                  style={{ border: "1px solid rgba(255, 255, 255, 0.06)" }}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-400">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-400">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
                       <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
                     </svg>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                  <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug">
                     Perfil Magnético
                   </h3>
                   <p className="text-[11px] sm:text-xs text-stone-400 leading-relaxed line-clamp-2">
@@ -275,17 +292,18 @@ export default function Home() {
                   </p>
                 </Link>
 
-                {/* 4. Raio-X de Red Flags */}
+                {/* 4. Raio-X Red Flags */}
                 <Link
                   href="/chat/lilith?action=red_flags"
-                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl border border-white/[0.08] hover:border-rose-500/40 transition-all flex flex-col gap-2"
+                  className="bg-white/[0.04] hover:bg-white/[0.07] p-4 rounded-2xl transition-colors flex flex-col gap-2"
+                  style={{ border: "1px solid rgba(255, 255, 255, 0.06)" }}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-rose-400">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.75c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.249-8.25-3.286zm0 13.036h.008v.008H12v-.008z" />
                     </svg>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                  <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug">
                     Raio-X Red Flags
                   </h3>
                   <p className="text-[11px] sm:text-xs text-stone-400 leading-relaxed line-clamp-2">
@@ -297,29 +315,30 @@ export default function Home() {
               {/* ORÁCULO ASTRAL */}
               <Link
                 href="/chat/mistico"
-                className="w-full bg-gradient-to-br from-purple-950/65 to-indigo-950/55 p-4 sm:p-5 rounded-2xl border border-purple-400/25 hover:border-purple-400/55 transition-all flex items-center justify-between gap-3.5 group"
+                className="w-full bg-gradient-to-r from-[#1f1030] to-[#170d26] hover:from-[#26143a] hover:to-[#1d1130] p-4 sm:p-5 rounded-2xl transition-all flex items-center justify-between gap-3.5 group"
+                style={{ border: "1px solid rgba(168, 85, 247, 0.2)" }}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center shrink-0 text-purple-300">
+                  <div className="w-10 h-10 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0 text-purple-300">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
                     </svg>
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm sm:text-base font-bold text-purple-50 leading-snug">
+                      <h3 className="text-sm sm:text-base font-semibold text-purple-50 leading-snug">
                         Mapa dos Signos & Oráculo do Amor
                       </h3>
-                      <span className="bg-purple-500/30 text-purple-100 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      <span className="bg-purple-500/25 text-purple-200 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                         Astrologia & Tarot
                       </span>
                     </div>
-                    <p className="text-xs text-purple-100/80 line-clamp-2 mt-0.5">
+                    <p className="text-xs text-purple-200/75 line-clamp-2 mt-0.5">
                       Ponto fraco emocional do signo e leituras simbólicas de Tarot.
                     </p>
                   </div>
                 </div>
-                <span className="text-purple-300 text-lg shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <span className="text-purple-300 text-base shrink-0 group-hover:translate-x-0.5 transition-transform">
                   →
                 </span>
               </Link>
@@ -334,15 +353,15 @@ export default function Home() {
                   Trilhas de Desenvolvimento
                 </h2>
                 <div className="flex flex-wrap justify-center gap-2.5">
-                  <Link href="/trilhas?track=amor_proprio" className="px-4 py-2.5 bg-white/5 hover:bg-white/10 transition-colors border border-white/10 rounded-xl text-stone-200 text-xs sm:text-sm font-medium">Ame a Si Mesmo Primeiro</Link>
-                  <Link href="/trilhas?track=contato_zero" className="px-4 py-2.5 bg-white/5 hover:bg-white/10 transition-colors border border-white/10 rounded-xl text-stone-200 text-xs sm:text-sm font-medium">Contato Zero na Prática</Link>
-                  <Link href="/trilhas?track=confianca" className="px-4 py-2.5 bg-white/5 hover:bg-white/10 transition-colors border border-white/10 rounded-xl text-stone-200 text-xs sm:text-sm font-medium">Desperte sua Confiança</Link>
+                  <Link href="/trilhas?track=amor_proprio" className="px-4 py-2.5 bg-white/5 hover:bg-white/10 transition-colors rounded-xl text-stone-200 text-xs sm:text-sm font-medium">Ame a Si Mesmo Primeiro</Link>
+                  <Link href="/trilhas?track=contato_zero" className="px-4 py-2.5 bg-white/5 hover:bg-white/10 transition-colors rounded-xl text-stone-200 text-xs sm:text-sm font-medium">Contato Zero na Prática</Link>
+                  <Link href="/trilhas?track=confianca" className="px-4 py-2.5 bg-white/5 hover:bg-white/10 transition-colors rounded-xl text-stone-200 text-xs sm:text-sm font-medium">Desperte sua Confiança</Link>
                 </div>
               </div>
             )}
 
             {/* ESPAÇO PATROCINADO (MANTIDO PARA MONETIZAÇÃO NO MODO FREE) */}
-            <div className="w-full max-w-4xl mx-auto mt-8">
+            <div className="w-full max-w-3xl mx-auto mt-8">
               <AdBanner format="rectangle" slotId="HOME_BOTTOM_SLOT" />
             </div>
           </div>
