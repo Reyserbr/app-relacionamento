@@ -173,7 +173,7 @@ export default function Home() {
                   href="/chat/lilith?action=analise"
                   className="px-3.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/10 text-xs font-medium text-stone-300 hover:text-white transition-colors"
                 >
-                  Analisar print
+                  Analisar Conversa
                 </Link>
                 <Link
                   href="/chat/reconquista"
