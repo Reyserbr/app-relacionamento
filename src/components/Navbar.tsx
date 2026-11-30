@@ -5,6 +5,7 @@ import { UserButton, useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import SalesNotification from "@/components/SalesNotification";
 import InstallPwaButton from "@/components/InstallPwaButton";
+import NotificationCenter, { AppNotification } from "@/components/NotificationCenter";
 import { isNativeApp } from "@/lib/admob";
 
 export default function Navbar() {
@@ -12,6 +13,7 @@ export default function Navbar() {
   const [isPremium, setIsPremium] = useState(false);
   const [nativeMode, setNativeMode] = useState(false);
   const [hideAndroidCheckout, setHideAndroidCheckout] = useState(true);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [showAffiliateMenu, setShowAffiliateMenu] = useState(false);
   const [showCommunityMenu, setShowCommunityMenu] = useState(false);
   const [showTracksMenu, setShowTracksMenu] = useState(false);
@@ -29,6 +31,9 @@ export default function Navbar() {
       .then((cfg) => {
         if (typeof cfg?.hideAndroidCheckout === "boolean") {
           setHideAndroidCheckout(cfg.hideAndroidCheckout);
+        }
+        if (Array.isArray(cfg?.notifications)) {
+          setNotifications(cfg.notifications);
         }
         if (cfg?.communityOpen) setShowCommunityMenu(true);
         if (cfg?.tracksOpen) setShowTracksMenu(true);
@@ -144,6 +149,8 @@ export default function Navbar() {
 
             {!nativeMode && <InstallPwaButton />}
 
+            <NotificationCenter notifications={notifications} />
+
             <div className="pl-3 border-l border-white/10 flex items-center">
               {userId ? (
                 <UserButton afterSignOutUrl="/" />
@@ -177,6 +184,8 @@ export default function Navbar() {
                 </Link>
               )
             )}
+
+            <NotificationCenter notifications={notifications} />
 
             {userId ? (
               <UserButton afterSignOutUrl="/" />

@@ -30,6 +30,27 @@ interface PlanItem {
   buttonText: string;
 }
 
+interface BannerItem {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  subtitle?: string;
+  linkUrl?: string;
+  hideOnAndroid?: boolean;
+  active: boolean;
+}
+
+interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  linkLabel?: string;
+  showPopup?: boolean;
+  createdAt: string;
+}
+
 const ADMIN_LESSONS_LIST = [
   { id: 'cz_1', track: '🛑 Contato Zero', title: 'Aula 01 (Grátis): A Neurociência da Ausência' },
   { id: 'cz_2', track: '🛑 Contato Zero', title: 'Aula 02 (VIP): Guerra Silenciosa nos Stories' },
@@ -92,6 +113,22 @@ export default function AdminAffiliates() {
   const [savingEmail, setSavingEmail] = useState(false);
   const [emailSavedMsg, setEmailSavedMsg] = useState('');
 
+  // Central de Notificações Própria
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifMessage, setNotifMessage] = useState('');
+  const [notifImageUrl, setNotifImageUrl] = useState('');
+  const [notifLinkUrl, setNotifLinkUrl] = useState('');
+  const [notifLinkLabel, setNotifLinkLabel] = useState('Conferir Agora');
+  const [notifShowPopup, setNotifShowPopup] = useState(true);
+  const [savingNotif, setSavingNotif] = useState(false);
+  const [notifSavedMsg, setNotifSavedMsg] = useState('');
+
+  // Carrossel de Banners da Home
+  const [banners, setBanners] = useState<BannerItem[]>([]);
+  const [savingBanners, setSavingBanners] = useState(false);
+  const [bannersSavedMsg, setBannersSavedMsg] = useState('');
+
   // Configurações de Rede de Anúncios
   const [adsProvider, setAdsProvider] = useState<'adsense' | 'custom'>('adsense');
   const [adsenseClientId, setAdsenseClientId] = useState('');
@@ -123,6 +160,8 @@ export default function AdminAffiliates() {
         if (typeof d.adsEnabled === 'boolean') setAdsEnabled(d.adsEnabled);
         if (typeof d.hideAndroidCheckout === 'boolean') setHideAndroidCheckout(d.hideAndroidCheckout);
         if (typeof d.supportEmail === 'string' && d.supportEmail.trim()) setSupportEmail(d.supportEmail.trim());
+        if (Array.isArray(d.banners)) setBanners(d.banners);
+        if (Array.isArray(d.notifications)) setNotifications(d.notifications);
         if (d.adsProvider === 'custom' || d.adsProvider === 'adsense') setAdsProvider(d.adsProvider);
         if (typeof d.adsenseClientId === 'string') setAdsenseClientId(d.adsenseClientId);
         if (typeof d.adsenseBannerSlot === 'string') setAdsenseBannerSlot(d.adsenseBannerSlot);
@@ -164,6 +203,8 @@ export default function AdminAffiliates() {
     salesPopupOpen?: boolean;
     hideAndroidCheckout?: boolean;
     supportEmail?: string;
+    banners?: BannerItem[];
+    notifications?: AppNotification[];
     adsEnabled?: boolean;
     adsProvider?: 'adsense' | 'custom';
     adsenseClientId?: string;
@@ -181,6 +222,8 @@ export default function AdminAffiliates() {
       salesPopupOpen: overrides.salesPopupOpen ?? salesPopupOpen,
       hideAndroidCheckout: overrides.hideAndroidCheckout ?? hideAndroidCheckout,
       supportEmail: overrides.supportEmail ?? supportEmail,
+      banners: overrides.banners ?? banners,
+      notifications: overrides.notifications ?? notifications,
       adsEnabled: overrides.adsEnabled ?? adsEnabled,
       adsProvider: overrides.adsProvider ?? adsProvider,
       adsenseClientId: overrides.adsenseClientId ?? adsenseClientId,
@@ -241,6 +284,92 @@ export default function AdminAffiliates() {
       }
     } finally {
       setSavingEmail(false);
+    }
+  }
+
+  async function handlePublishNotification(e: React.FormEvent) {
+    e.preventDefault();
+    if (!notifTitle.trim() || !notifMessage.trim()) return;
+    setSavingNotif(true);
+    setNotifSavedMsg('');
+
+    const newNotif: AppNotification = {
+      id: `notif_${Date.now()}`,
+      title: notifTitle.trim(),
+      message: notifMessage.trim(),
+      imageUrl: notifImageUrl.trim() || undefined,
+      linkUrl: notifLinkUrl.trim() || undefined,
+      linkLabel: notifLinkLabel.trim() || 'Conferir Agora',
+      showPopup: notifShowPopup,
+      createdAt: new Date().toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+
+    const nextList = [newNotif, ...notifications].slice(0, 15);
+    try {
+      if (await saveGlobalConfig({ notifications: nextList })) {
+        setNotifications(nextList);
+        setNotifTitle('');
+        setNotifMessage('');
+        setNotifImageUrl('');
+        setNotifLinkUrl('');
+        setNotifLinkLabel('Conferir Agora');
+        setNotifSavedMsg('✅ Notificação publicada! Os usuários já receberão no sininho e pop-up.');
+        setTimeout(() => setNotifSavedMsg(''), 4500);
+      } else {
+        setNotifSavedMsg('❌ Erro ao publicar notificação.');
+      }
+    } finally {
+      setSavingNotif(false);
+    }
+  }
+
+  async function handleDeleteNotification(id: string) {
+    const nextList = notifications.filter((n) => n.id !== id);
+    if (await saveGlobalConfig({ notifications: nextList })) {
+      setNotifications(nextList);
+    }
+  }
+
+  function handleAddBanner() {
+    const newBanner: BannerItem = {
+      id: `banner_${Date.now()}`,
+      imageUrl: '',
+      title: '',
+      subtitle: '',
+      linkUrl: '',
+      hideOnAndroid: false,
+      active: true,
+    };
+    setBanners((prev) => [...prev, newBanner]);
+  }
+
+  function handleBannerChange(index: number, field: keyof BannerItem, value: any) {
+    setBanners((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
+    );
+  }
+
+  function handleRemoveBanner(index: number) {
+    setBanners((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  async function handleSaveBanners() {
+    setSavingBanners(true);
+    setBannersSavedMsg('');
+    try {
+      if (await saveGlobalConfig({ banners })) {
+        setBannersSavedMsg('✅ Carrossel de banners atualizado na Home!');
+        setTimeout(() => setBannersSavedMsg(''), 4000);
+      } else {
+        setBannersSavedMsg('❌ Erro ao salvar banners.');
+      }
+    } finally {
+      setSavingBanners(false);
     }
   }
 
@@ -389,7 +518,7 @@ export default function AdminAffiliates() {
         <span>🛡️</span> Painel do Administrador
       </h1>
       <p className="text-stone-500 dark:text-stone-300 mb-6">
-        Controle geral da plataforma: anúncios, modo Play Store (Android), e-mail de suporte, aulas/trilhas, comunidade, planos da Cakto e afiliados.
+        Controle geral da plataforma: modo Play Store, notificações próprias, carrossel de banners, anúncios, planos e afiliados.
       </p>
 
       {/* CENTRAL DE 6 ALAVANCAS GLOBAIS */}
@@ -555,10 +684,10 @@ export default function AdminAffiliates() {
       <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
         <div className="pb-4 mb-4 border-b border-stone-100 dark:border-white/10">
           <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex items-center gap-2">
-            <span>📧</span> E-mail Oficial de Suporte (Rodapé, Privacidade & Exclusão de Conta)
+            <span>📧</span> E-mail Oficial de Suporte (Rodapé, Contato, Privacidade & Exclusão de Conta)
           </h2>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-            Altere aqui quando criar o e-mail oficial (ex.: Gmail). Ao salvar, o novo endereço aparece automaticamente no rodapé da Home, na Política de Privacidade e no formulário de Exclusão de Conta.
+            Altere aqui quando criar o e-mail oficial. Ao salvar, o novo endereço aparece automaticamente em todo o site e app.
           </p>
         </div>
 
@@ -585,6 +714,310 @@ export default function AdminAffiliates() {
             {emailSavedMsg}
           </p>
         )}
+      </div>
+
+      {/* CENTRAL DE NOTIFICAÇÕES PRÓPRIA (SEM ONESIGNAL) */}
+      <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
+        <div className="pb-4 mb-5 border-b border-stone-100 dark:border-white/10">
+          <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex items-center gap-2">
+            <span>🔔</span> Central de Notificações Própria (Sininho + Pop-up com Logo)
+          </h2>
+          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+            Envie novidades, atualizações ou avisos diretamente para os usuários sem depender de OneSignal. O aviso aparece no sininho do topo e, se marcado, abre um pop-up oficial com a logo da LilithLove assim que o usuário entrar.
+          </p>
+        </div>
+
+        <form onSubmit={handlePublishNotification} className="space-y-4 text-xs sm:text-sm mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                Título da Notificação *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ex: Novo Módulo de Reconquista Liberado!"
+                value={notifTitle}
+                onChange={(e) => setNotifTitle(e.target.value)}
+                className="w-full rounded-xl px-3.5 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                Link da Imagem / Banner (opcional)
+              </label>
+              <input
+                type="url"
+                placeholder="https://.../imagem-novidade.jpg"
+                value={notifImageUrl}
+                onChange={(e) => setNotifImageUrl(e.target.value)}
+                className="w-full rounded-xl px-3.5 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+              Mensagem *
+            </label>
+            <textarea
+              rows={3}
+              required
+              placeholder="Escreva a novidade ou aviso que aparecerá para os usuários..."
+              value={notifMessage}
+              onChange={(e) => setNotifMessage(e.target.value)}
+              className="w-full rounded-xl px-3.5 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                Link de Destino ao Clicar (opcional)
+              </label>
+              <input
+                type="text"
+                placeholder="/chat/reconquista ou https://..."
+                value={notifLinkUrl}
+                onChange={(e) => setNotifLinkUrl(e.target.value)}
+                className="w-full rounded-xl px-3.5 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15 font-mono text-xs"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                Texto do Botão (opcional)
+              </label>
+              <input
+                type="text"
+                placeholder="Conferir Agora"
+                value={notifLinkLabel}
+                onChange={(e) => setNotifLinkLabel(e.target.value)}
+                className="w-full rounded-xl px-3.5 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={notifShowPopup}
+              onChange={(e) => setNotifShowPopup(e.target.checked)}
+              className="w-4 h-4 accent-rose-600 rounded"
+            />
+            <span className="text-xs text-stone-600 dark:text-stone-300">
+              Abrir automaticamente em <strong>Pop-up com a Logo da LilithLove</strong> na próxima vez que o usuário abrir o app/site.
+            </span>
+          </label>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <button
+              type="submit"
+              disabled={savingNotif}
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50"
+            >
+              {savingNotif ? 'Publicando...' : '🚀 Disparar Notificação Agora'}
+            </button>
+            {notifSavedMsg && (
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                {notifSavedMsg}
+              </span>
+            )}
+          </div>
+        </form>
+
+        {/* Lista de Notificações Ativas */}
+        {notifications.length > 0 && (
+          <div className="pt-4 border-t border-stone-100 dark:border-white/10 space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              Notificações enviadas ({notifications.length})
+            </p>
+            {notifications.map((n) => (
+              <div
+                key={n.id}
+                className="p-3.5 rounded-xl bg-stone-50 dark:bg-[#140a0f]/70 border border-stone-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  {n.imageUrl && (
+                    <img
+                      src={n.imageUrl}
+                      alt={n.title}
+                      className="w-14 h-14 rounded-lg object-cover shrink-0 border border-white/10"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs sm:text-sm font-bold text-stone-800 dark:text-stone-100">
+                        {n.title}
+                      </p>
+                      <span className="text-[10px] text-stone-400">{n.createdAt}</span>
+                      {n.showPopup && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500 dark:text-rose-300">
+                          Pop-up ON
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-stone-500 dark:text-stone-300 line-clamp-2 mt-0.5">
+                      {n.message}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteNotification(n.id)}
+                  className="text-xs font-semibold text-red-500 hover:underline shrink-0 self-end sm:self-center"
+                >
+                  🗑️ Remover
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* GERENCIADOR DO CARROSSEL DE BANNERS DA HOME */}
+      <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-stone-100 dark:border-white/10">
+          <div>
+            <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex items-center gap-2">
+              <span>🖼️</span> Carrossel de Banners (Home Logada)
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+              Adicione banners rotativos para avisos, novidades ou propagandas próprias. Se não houver nenhum ativo, o carrossel fica invisível na Home.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddBanner}
+            className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-white/10 dark:hover:bg-white/20 text-stone-800 dark:text-stone-100 text-xs font-bold shrink-0 transition-colors"
+          >
+            + Adicionar Banner
+          </button>
+        </div>
+
+        {banners.length === 0 ? (
+          <p className="text-xs text-stone-400 text-center py-6">
+            Nenhum banner cadastrado ainda. Clique em &ldquo;+ Adicionar Banner&rdquo; para criar o primeiro.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {banners.map((banner, idx) => (
+              <div
+                key={banner.id || idx}
+                className="p-4 rounded-2xl bg-stone-50/80 dark:bg-[#140a0f]/60 border border-stone-200 dark:border-white/10 space-y-3 text-xs sm:text-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    Banner #{idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveBanner(idx)}
+                    className="text-xs font-semibold text-red-500 hover:underline"
+                  >
+                    🗑️ Remover
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      URL da Imagem (Ex: 1024x400) *
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://.../banner.jpg"
+                      value={banner.imageUrl}
+                      onChange={(e) => handleBannerChange(idx, 'imageUrl', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      Link ao Clicar (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="/chat/reconquista ou https://..."
+                      value={banner.linkUrl || ''}
+                      onChange={(e) => handleBannerChange(idx, 'linkUrl', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      Título sobre o Banner (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Deixe vazio se a imagem já tiver texto"
+                      value={banner.title || ''}
+                      onChange={(e) => handleBannerChange(idx, 'title', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      Subtítulo (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Texto curto complementar..."
+                      value={banner.subtitle || ''}
+                      onChange={(e) => handleBannerChange(idx, 'subtitle', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-5 pt-1 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={banner.active}
+                      onChange={(e) => handleBannerChange(idx, 'active', e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <span className="font-semibold text-stone-700 dark:text-stone-200">
+                      Banner Ativo
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(banner.hideOnAndroid)}
+                      onChange={(e) => handleBannerChange(idx, 'hideOnAndroid', e.target.checked)}
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                    <span className="text-stone-600 dark:text-stone-300">
+                      Ocultar no App Android (use se o banner apontar para checkout externo)
+                    </span>
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={handleSaveBanners}
+            disabled={savingBanners}
+            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-rose-700 dark:hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50"
+          >
+            {savingBanners ? 'Salvando...' : '💾 Salvar Carrossel de Banners'}
+          </button>
+          {bannersSavedMsg && (
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              {bannersSavedMsg}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* CENTRAL DE MONETIZAÇÃO & ANÚNCIOS (ADSENSE / MONETAG / ADSTERRA) */}

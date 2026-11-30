@@ -21,6 +21,27 @@ interface PlanItem {
   buttonText: string;
 }
 
+interface BannerItem {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  subtitle?: string;
+  linkUrl?: string;
+  hideOnAndroid?: boolean;
+  active: boolean;
+}
+
+interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  linkLabel?: string;
+  showPopup?: boolean;
+  createdAt: string;
+}
+
 interface FeedbackSummary {
   likes: number;
   dislikes: number;
@@ -34,6 +55,8 @@ interface SystemSettings {
   salesPopupOpen: boolean;
   hideAndroidCheckout: boolean;
   supportEmail: string;
+  banners: BannerItem[];
+  notifications: AppNotification[];
   lessonVideos: Record<string, string>;
   adsEnabled: boolean;
   adsProvider: 'adsense' | 'custom';
@@ -73,6 +96,8 @@ function parseConfigFromRow(rawLink?: string | null): SystemSettings {
     salesPopupOpen: true,
     hideAndroidCheckout: true,
     supportEmail: 'suporte@lilithlove.site',
+    banners: [],
+    notifications: [],
     lessonVideos: {},
     adsEnabled: true,
     adsProvider: 'adsense',
@@ -103,6 +128,8 @@ function parseConfigFromRow(rawLink?: string | null): SystemSettings {
           typeof parsed.supportEmail === 'string' && parsed.supportEmail.trim()
             ? parsed.supportEmail.trim()
             : defaults.supportEmail,
+        banners: Array.isArray(parsed.banners) ? parsed.banners.slice(0, 10) : [],
+        notifications: Array.isArray(parsed.notifications) ? parsed.notifications.slice(0, 15) : [],
         lessonVideos: parsed.lessonVideos && typeof parsed.lessonVideos === 'object' ? parsed.lessonVideos : {},
         adsEnabled: typeof parsed.adsEnabled === 'boolean' ? parsed.adsEnabled : true,
         adsProvider: parsed.adsProvider === 'custom' ? 'custom' : 'adsense',
@@ -180,6 +207,10 @@ export async function POST(req: NextRequest) {
         typeof body.supportEmail === 'string' && body.supportEmail.trim()
           ? body.supportEmail.trim()
           : currentSettings.supportEmail,
+      banners: Array.isArray(body.banners) ? body.banners.slice(0, 10) : currentSettings.banners,
+      notifications: Array.isArray(body.notifications)
+        ? body.notifications.slice(0, 15)
+        : currentSettings.notifications,
       lessonVideos:
         body.lessonVideos && typeof body.lessonVideos === 'object'
           ? body.lessonVideos
@@ -283,4 +314,4 @@ export async function PUT(req: NextRequest) {
   } catch (e) {
     return NextResponse.json({ ok: false });
   }
-} 
+}
