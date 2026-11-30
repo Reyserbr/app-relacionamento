@@ -216,14 +216,14 @@ export default function Home() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-sm sm:text-base font-semibold text-white leading-snug">
-                        Operação Reconquista
+                        Modulo Reconquistar EX
                       </h2>
                       <span className="bg-rose-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                         Urgente
                       </span>
                     </div>
                     <p className="text-xs text-stone-300/80 line-clamp-2 mt-0.5">
-                      Protocolo guiado de Contato Zero e a mensagem exata para reverter términos.
+                      Uma mensagem errada agora pode fechar essa porta para sempre. Ative o modo reconquistar e reconstrua seu valor e descubra a abordagem exata para reativar a saudade.
                     </p>
                   </div>
                 </div>
