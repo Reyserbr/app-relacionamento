@@ -14,24 +14,21 @@ export async function POST(req: Request) {
       });
     }
 
-    let systemPrompt = LILITH_PROMPT;
-    let modelConfirmation = "Entendido. Serei uma confidente magnética e estrategista.";
+    const isReconquista = agent === "reconquista";
+    const isMistico = agent === "mistico";
 
-    if (agent === "reconquista") {
+    let systemPrompt = LILITH_PROMPT;
+    let modelConfirmation = "Entendido. Serei a Lilith, conselheira geral de conversas e relacionamentos.";
+
+    if (isReconquista) {
       systemPrompt = RECONQUISTA_PROMPT;
-      modelConfirmation = "Entendido. Atuarei como a Especialista em Reconquista.";
+      modelConfirmation = "Entendido. Atuarei como a Especialista Avançada em Reconquista.";
     }
 
-    if (agent === "mistico") {
+    if (isMistico) {
       systemPrompt = MISTICO_PROMPT;
       modelConfirmation = "Entendido. Atuarei como o Astrólogo e Oráculo do Amor.";
     }
-
-    // Orientação extra para leitura visual de prints de WhatsApp / Instagram
-    systemPrompt += `\n\n[REGRA DE LEITURA DE PRINTS DE CONVERSA]:
-Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.):
-- Nos prints, as mensagens enviadas PELO USUÁRIO geralmente ficam nos balões do lado DIREITO (coloridos: verdes, azuis ou roxos), enquanto as mensagens da OUTRA PESSOA ficam nos balões do lado ESQUERDO (escuros/cinzas ou brancos).
-- Se houver vários prints na mesma mensagem, leia-os em ordem cronológica sequencial antes de dar o diagnóstico.`;
 
     if (isPremium) {
       systemPrompt = systemPrompt
@@ -39,15 +36,36 @@ Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.)
         .replace(/No modo gratuito[\s\S]*$/i, "")
         .replace(/NUNCA revele[\s\S]*$/i, "");
 
-      systemPrompt += `\n\n**3. O PLANO DE AÇÃO COMPLETO E MENSAGEM PRONTA (MODO VIP ATIVO):**
+      systemPrompt += `\n\n**PLANO DE AÇÃO COMPLETO E MENSAGEM PRONTA (MODO VIP ATIVO):**
 - O usuário é ASSINANTE VIP PREMIUM. Está PROIBIDO pedir para ele desbloquear qualquer plano ou esconder informações.
-- Entregue AGORA o passo a passo prático completo da estratégia, a rotina detalhada (o que fazer, o que postar nos stories, postura) e escreva entre aspas o TEXTO EXATO DA MENSAGEM CIRÚRGICA pronta para ele copiar e enviar (ou o ritual/interpretação completa se for astrologia).`;
+- Entregue AGORA o passo a passo prático completo da estratégia, a rotina detalhada (o que fazer, postura, posicionamento) e escreva entre aspas o TEXTO EXATO DA MENSAGEM pronta para copiar e enviar (ou a leitura completa se for astrologia).`;
 
       modelConfirmation =
-        "Entendido! O usuário já é Assinante VIP Premium. Está proibido falar de desbloqueio. Vou entregar imediatamente o roteiro prático completo e a mensagem exata pronta para copiar e colar.";
+        "Entendido! O usuário já é Assinante VIP Premium. Vou entregar imediatamente a orientação completa e a mensagem exata pronta para copiar e colar.";
     } else {
-      systemPrompt += `\n\n[REGRA DE SEGURANÇA — MODO GRATUITO]: Entregue análises psicológicas profundas sobre o relato, mas nunca entregue gratuitamente o texto exato da mensagem pronta nem o passo a passo final (exclusivos do Plano VIP Premium).`;
+      systemPrompt += `\n\n[REGRA DE MODO GRATUITO]:
+Entregue análises claras, empáticas e úteis sobre o relato. Quando for o módulo especializado (Reconquista ou Oráculo), entregue o diagnóstico comportamental inicial, reservando protocolos completos e roteiros finais avançados para o acesso completo.`;
     }
+
+    // Diferenciação de profundidade entre Lilith (IA Geral 5+5) e Operação Reconquista (Especializada)
+    if (!isReconquista && !isMistico) {
+      systemPrompt += `\n\n[ESCOPO DA LILITH — IA GERAL]:
+- Você é a IA geral do aplicativo para conversas, paquera, Instagram, apps de namoro, red flags e conselhos gerais de relacionamento.
+- Se o usuário trouxer um caso de término ou pedir ajuda para reconquistar um(a) ex: ajude normalmente de forma acolhedora, mas com orientações BÁSICAS e GENÉRICAS (erros comuns a evitar, postura calma e conselho inicial).
+- NÃO entregue aqui planos profundos de reconquista fase por fase nem protocolos longos de Contato Zero — ao final da orientação básica, recomende de forma natural que, para uma estratégia avançada e personalizada para reverter o término, ele utilize o módulo especializado **Operação Reconquista** no aplicativo.`;
+    }
+
+    if (isReconquista) {
+      systemPrompt += `\n\n[ESCOPO ESPECIALIZADO — OPERAÇÃO RECONQUISTA]:
+- Você é a IA especialista dedicada exclusivamente à reversão de términos e afastamentos.
+- Diferente da IA geral, entregue leituras comportamentais profundas, mapeamento de gatilhos emocionais, cronograma estratégico de silêncio/reaproximação e direcionamento tático de alto nível adaptado aos detalhes do caso.`;
+    }
+
+    // Orientação extra para leitura visual de prints de WhatsApp / Instagram
+    systemPrompt += `\n\n[REGRA DE LEITURA DE PRINTS DE CONVERSA]:
+Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.):
+- Nos prints, as mensagens enviadas PELO USUÁRIO geralmente ficam nos balões do lado DIREITO (coloridos: verdes, azuis ou roxos), enquanto as mensagens da OUTRA PESSOA ficam nos balões do lado ESQUERDO (escuros/cinzas ou brancos).
+- Se houver vários prints na mesma mensagem, leia-os em ordem cronológica sequencial antes de dar o diagnóstico.`;
 
     const rawList = Array.isArray(messages) ? messages : [];
     const cleanedMessages: any[] = [];
@@ -91,7 +109,6 @@ Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.)
         const parts: any[] = [];
         if (m.content) parts.push({ text: m.content });
 
-        // Suporte a múltiplos anexos (sequência de prints) na mesma mensagem
         if (Array.isArray(m.attachments) && m.attachments.length > 0) {
           for (const att of m.attachments) {
             if (att && att.data && att.mimeType) {
