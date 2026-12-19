@@ -99,13 +99,14 @@ export default function AdminAffiliates() {
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [feedbackStats, setFeedbackStats] = useState<{ likes: number; dislikes: number }>({ likes: 0, dislikes: 0 });
 
-  // 6 Alavancas Globais
+  // 7 Alavancas Globais
   const [programOpen, setProgramOpen] = useState(true);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [tracksOpen, setTracksOpen] = useState(false);
   const [salesPopupOpen, setSalesPopupOpen] = useState(true);
   const [adsEnabled, setAdsEnabled] = useState(true);
   const [hideAndroidCheckout, setHideAndroidCheckout] = useState(true);
+  const [googleLoginEnabled, setGoogleLoginEnabled] = useState(true);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
 
   // E-mail oficial de suporte
@@ -149,7 +150,7 @@ export default function AdminAffiliates() {
 
   useEffect(() => {
     load();
-    fetch('/api/affiliate/config')
+    fetch('/api/affiliate/config', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d.feedbackStats) setFeedbackStats(d.feedbackStats);
@@ -159,6 +160,7 @@ export default function AdminAffiliates() {
         if (typeof d.salesPopupOpen === 'boolean') setSalesPopupOpen(d.salesPopupOpen);
         if (typeof d.adsEnabled === 'boolean') setAdsEnabled(d.adsEnabled);
         if (typeof d.hideAndroidCheckout === 'boolean') setHideAndroidCheckout(d.hideAndroidCheckout);
+        if (typeof d.googleLoginEnabled === 'boolean') setGoogleLoginEnabled(d.googleLoginEnabled);
         if (typeof d.supportEmail === 'string' && d.supportEmail.trim()) setSupportEmail(d.supportEmail.trim());
         if (Array.isArray(d.banners)) setBanners(d.banners);
         if (Array.isArray(d.notifications)) setNotifications(d.notifications);
@@ -202,6 +204,7 @@ export default function AdminAffiliates() {
     tracksOpen?: boolean;
     salesPopupOpen?: boolean;
     hideAndroidCheckout?: boolean;
+    googleLoginEnabled?: boolean;
     supportEmail?: string;
     banners?: BannerItem[];
     notifications?: AppNotification[];
@@ -221,6 +224,7 @@ export default function AdminAffiliates() {
       tracksOpen: overrides.tracksOpen ?? tracksOpen,
       salesPopupOpen: overrides.salesPopupOpen ?? salesPopupOpen,
       hideAndroidCheckout: overrides.hideAndroidCheckout ?? hideAndroidCheckout,
+      googleLoginEnabled: overrides.googleLoginEnabled ?? googleLoginEnabled,
       supportEmail: overrides.supportEmail ?? supportEmail,
       banners: overrides.banners ?? banners,
       notifications: overrides.notifications ?? notifications,
@@ -243,7 +247,7 @@ export default function AdminAffiliates() {
   }
 
   async function handleToggleSwitch(
-    type: 'affiliates' | 'community' | 'tracks' | 'salesPopup' | 'ads' | 'androidCheckout'
+    type: 'affiliates' | 'community' | 'tracks' | 'salesPopup' | 'ads' | 'androidCheckout' | 'googleLogin'
   ) {
     setTogglingKey(type);
     try {
@@ -265,6 +269,9 @@ export default function AdminAffiliates() {
       } else if (type === 'androidCheckout') {
         const next = !hideAndroidCheckout;
         if (await saveGlobalConfig({ hideAndroidCheckout: next })) setHideAndroidCheckout(next);
+      } else if (type === 'googleLogin') {
+        const next = !googleLoginEnabled;
+        if (await saveGlobalConfig({ googleLoginEnabled: next })) setGoogleLoginEnabled(next);
       }
     } finally {
       setTogglingKey(null);
@@ -518,10 +525,10 @@ export default function AdminAffiliates() {
         <span>🛡️</span> Painel do Administrador
       </h1>
       <p className="text-stone-500 dark:text-stone-300 mb-6">
-        Controle geral da plataforma: modo Play Store, notificações próprias, carrossel de banners, anúncios, planos e afiliados.
+        Controle geral da plataforma: modo Play Store, login Google, notificações próprias, carrossel de banners, anúncios, planos e afiliados.
       </p>
 
-      {/* CENTRAL DE 6 ALAVANCAS GLOBAIS */}
+      {/* CENTRAL DE 7 ALAVANCAS GLOBAIS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 mb-8">
         {/* Alavanca 1: Ocultar Vendas/Cakto no App Android */}
         <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-amber-400/30 p-4 flex flex-col justify-between gap-3">
@@ -554,7 +561,32 @@ export default function AdminAffiliates() {
           </button>
         </div>
 
-        {/* Alavanca 2: Anúncios & Bônus Free */}
+        {/* Alavanca 2: Login Google / Gmail */}
+        <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-stone-200 dark:border-white/10 p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${googleLoginEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-stone-400'}`} />
+              <h2 className="font-bold text-stone-800 dark:text-stone-100 text-xs sm:text-sm">
+                Login Google: {googleLoginEnabled ? 'ATIVO' : 'OCULTO'}
+              </h2>
+            </div>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+              Ativa ou oculta o botão &ldquo;Continuar com Google&rdquo; nas telas de Login e Cadastro (Web e App Android).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleToggleSwitch('googleLogin')}
+            disabled={togglingKey === 'googleLogin'}
+            className={`w-full py-2 rounded-xl font-bold text-[11px] uppercase tracking-wider transition-all ${
+              googleLoginEnabled ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-stone-700 hover:bg-stone-600 text-white'
+            }`}
+          >
+            {togglingKey === 'googleLogin' ? 'Salvando...' : googleLoginEnabled ? '🟢 Ocultar Login Google' : '⚪ Ativar Login Google'}
+          </button>
+        </div>
+
+        {/* Alavanca 3: Anúncios & Bônus Free */}
         <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-stone-200 dark:border-white/10 p-4 flex flex-col justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -579,7 +611,7 @@ export default function AdminAffiliates() {
           </button>
         </div>
 
-        {/* Alavanca 3: Aulas & Trilhas */}
+        {/* Alavanca 4: Aulas & Trilhas */}
         <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-stone-200 dark:border-white/10 p-4 flex flex-col justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -604,7 +636,7 @@ export default function AdminAffiliates() {
           </button>
         </div>
 
-        {/* Alavanca 4: Afiliados */}
+        {/* Alavanca 5: Afiliados */}
         <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-stone-200 dark:border-white/10 p-4 flex flex-col justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -629,7 +661,7 @@ export default function AdminAffiliates() {
           </button>
         </div>
 
-        {/* Alavanca 5: Comunidade Anônima */}
+        {/* Alavanca 6: Comunidade Anônima */}
         <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-stone-200 dark:border-white/10 p-4 flex flex-col justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -654,7 +686,7 @@ export default function AdminAffiliates() {
           </button>
         </div>
 
-        {/* Alavanca 6: Pop-up de Notificações de Compra */}
+        {/* Alavanca 7: Pop-up de Notificações de Compra */}
         <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-sm border border-stone-200 dark:border-white/10 p-4 flex flex-col justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -1028,7 +1060,7 @@ export default function AdminAffiliates() {
               <span>📢</span> Central de Monetização & Códigos de Anúncios (Modo Free)
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-              Regras ativas: <strong>Lilith</strong> (5 grátis + 3 por anúncio) • <strong>Oráculo</strong> (3 grátis + 2 por anúncio) • <strong>Reconquista</strong> (1 grátis + 1 por anúncio, máx. 10).
+              Regras ativas: <strong>Lilith</strong> (5 grátis + 5 por anúncio) • <strong>Oráculo</strong> (3 grátis + 2 por anúncio) • <strong>Reconquista</strong> (1 grátis + 1 por anúncio, máx. 10).
             </p>
           </div>
 
