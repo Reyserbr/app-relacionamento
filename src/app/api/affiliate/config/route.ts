@@ -54,6 +54,7 @@ interface SystemSettings {
   tracksOpen: boolean;
   salesPopupOpen: boolean;
   hideAndroidCheckout: boolean;
+  googleLoginEnabled: boolean;
   supportEmail: string;
   banners: BannerItem[];
   notifications: AppNotification[];
@@ -95,6 +96,7 @@ function parseConfigFromRow(rawLink?: string | null): SystemSettings {
     tracksOpen: false,
     salesPopupOpen: true,
     hideAndroidCheckout: true,
+    googleLoginEnabled: true,
     supportEmail: 'suporte@lilithlove.site',
     banners: [],
     notifications: [],
@@ -124,6 +126,8 @@ function parseConfigFromRow(rawLink?: string | null): SystemSettings {
         salesPopupOpen: typeof parsed.salesPopupOpen === 'boolean' ? parsed.salesPopupOpen : true,
         hideAndroidCheckout:
           typeof parsed.hideAndroidCheckout === 'boolean' ? parsed.hideAndroidCheckout : true,
+        googleLoginEnabled:
+          typeof parsed.googleLoginEnabled === 'boolean' ? parsed.googleLoginEnabled : true,
         supportEmail:
           typeof parsed.supportEmail === 'string' && parsed.supportEmail.trim()
             ? parsed.supportEmail.trim()
@@ -203,6 +207,10 @@ export async function POST(req: NextRequest) {
         typeof body.hideAndroidCheckout === 'boolean'
           ? body.hideAndroidCheckout
           : currentSettings.hideAndroidCheckout,
+      googleLoginEnabled:
+        typeof body.googleLoginEnabled === 'boolean'
+          ? body.googleLoginEnabled
+          : currentSettings.googleLoginEnabled,
       supportEmail:
         typeof body.supportEmail === 'string' && body.supportEmail.trim()
           ? body.supportEmail.trim()

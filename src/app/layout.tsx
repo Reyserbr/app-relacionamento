@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { Suspense } from "react";
 import { RefTracker } from "@/components/ref-tracker";
 import AdBanner from "@/components/AdBanner";
+import NativeAuthListener from "@/components/NativeAuthListener";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -51,6 +52,7 @@ export default function RootLayout({
           )}
         </head>
         <body className="font-sans antialiased bg-[#140a0f] text-stone-200">
+          <NativeAuthListener />
           <Suspense fallback={null}>
             <RefTracker />
           </Suspense>

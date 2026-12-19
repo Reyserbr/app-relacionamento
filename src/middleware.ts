@@ -13,6 +13,10 @@ export default authMiddleware({
     "/contato",
     "/sign-in(.*)",
     "/sign-up(.*)",
+    // Ponte de Login Google Nativo (Chrome Custom Tabs + Deep Link)
+    "/sso-callback(.*)",
+    "/auth/(.*)",
+    "/api/auth/native-ticket",
     // Rotas públicas de configuração, status e webhooks
     "/api/affiliate/config",
     "/api/status",
