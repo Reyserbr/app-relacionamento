@@ -1,6 +1,7 @@
 import "./globals.css";
 import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
+import { ptBR } from "@clerk/localizations";
 import { Suspense } from "react";
 import { RefTracker } from "@/components/ref-tracker";
 import AdBanner from "@/components/AdBanner";
@@ -33,7 +34,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider localization={ptBR as any}>
       <html
         lang="pt-BR"
         className={`dark ${jakarta.variable} ${fraunces.variable}`}

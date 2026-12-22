@@ -19,6 +19,7 @@
     "@capacitor/cli": "^8.6.2",
     "@capacitor/core": "^8.6.2",
     "@clerk/clerk-sdk-node": "^4.10.12",
+    "@clerk/localizations": "^1.28.10",
     "@clerk/nextjs": "^4.21.9-snapshot.56dc3e3",
     "@google/generative-ai": "latest",
     "@headlessui/react": "^1.7.15",
