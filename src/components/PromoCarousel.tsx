@@ -84,7 +84,9 @@ export default function PromoCarousel({
     touchStartX.current = null;
   };
 
-  const hasText = Boolean(activeBanner.title?.trim() || activeBanner.subtitle?.trim());
+  const hasText = Boolean(
+    activeBanner.title?.trim() || activeBanner.subtitle?.trim()
+  );
 
   const cardInner = (
     <div className="relative w-full aspect-[16/7] sm:aspect-[21/8] rounded-2xl overflow-hidden bg-[#1d0e16] border border-white/10 shadow-xl group">
@@ -131,7 +133,7 @@ export default function PromoCarousel({
             {cardInner}
           </a>
         ) : (
-          <Link className="block" href="{linkUrl}">
+          <Link href={linkUrl} className="block">
             {cardInner}
           </Link>
         )

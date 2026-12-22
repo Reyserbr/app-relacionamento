@@ -63,7 +63,7 @@ const ADMIN_LESSONS_LIST = [
 
 function Spinner({ className = 'w-5 h-5' }: { className?: string }) {
   return (
-    <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">
+    <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
       <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
     </svg>
@@ -93,7 +93,7 @@ function parseAffiliateLinks(rawLink: string) {
 
 export default function AdminAffiliates() {
   const [affiliates, setAffiliates] = useState<Affiliate[]>([]);
-  const [stats, setStats] = useState<Stats null |>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
@@ -464,7 +464,7 @@ export default function AdminAffiliates() {
       badge: 'OFERTA ESPECIAL',
       price: 'R$ 97,90',
       period: '/trimestre',
-      checkoutUrl: plans[0]?.checkoutUrl || '[https://pay.cakto.com.br/seu-link](https://pay.cakto.com.br/seu-link)',
+      checkoutUrl: plans[0]?.checkoutUrl || 'https://pay.cakto.com.br/seu-link',
       benefits: [
         'Conversas ilimitadas com a Lilith',
         'Análise de conversas e detecção de red flags',
@@ -553,7 +553,7 @@ export default function AdminAffiliates() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[50vh] text-rose-600 dark:text-rose-300">
-        <Spinner className="w-8 h-8"/>
+        <Spinner className="w-8 h-8" />
       </div>
     );
   }
@@ -1310,7 +1310,7 @@ export default function AdminAffiliates() {
               </label>
               <input
                 type="url"
-                placeholder="https://.../aula01.mp4 ou [https://player.vimeo.com/video/](https://player.vimeo.com/video/)..."
+                placeholder="https://.../aula01.mp4 ou https://player.vimeo.com/video/..."
                 value={lessonVideos[item.id] || ''}
                 onChange={(e) =>
                   setLessonVideos((prev) => ({ ...prev, [item.id]: e.target.value }))
@@ -1483,7 +1483,7 @@ export default function AdminAffiliates() {
             disabled={savingPlans}
             className="w-full sm:w-auto px-6 py-3 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {savingPlans ? <Spinner className="w-4 h-4"/> : <span>💾</span>}
+            {savingPlans ? <Spinner className="w-4 h-4" /> : <span>💾</span>}
             <span>Salvar Planos e Link Oficial da Cakto</span>
           </button>
 
@@ -1497,10 +1497,26 @@ export default function AdminAffiliates() {
 
       {/* Estatísticas gerais */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-        <StatCard 0} ?? label="Assinantes Premium" tint="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" value="{stats?.totalPremium"/>
-        <StatCard label="Afiliados ativos" value="{affiliates.filter((a)"> a.is_active).length} tint="bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" />
-        <StatCard label="Total de afiliados" tint="bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" value="{affiliates.length}"/>
-        <StatCard 0} ?? label="Indicações somadas" tint="bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200" value="{stats?.totalReferrals"/>
+        <StatCard
+          label="Assinantes Premium"
+          value={stats?.totalPremium ?? 0}
+          tint="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+        />
+        <StatCard
+          label="Afiliados ativos"
+          value={affiliates.filter((a) => a.is_active).length}
+          tint="bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+        />
+        <StatCard
+          label="Total de afiliados"
+          value={affiliates.length}
+          tint="bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+        />
+        <StatCard
+          label="Indicações somadas"
+          value={stats?.totalReferrals ?? 0}
+          tint="bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200"
+        />
       </div>
 
       {/* Lista de afiliados */}
@@ -1575,7 +1591,7 @@ export default function AdminAffiliates() {
                               : 'bg-rose-600 hover:bg-rose-700 text-white'
                           }`}
                         >
-                          {updatingId === aff.id ? <Spinner className="w-4 h-4"/> : aff.is_active ? 'Pausar Link Atual' : 'Reativar Link'}
+                          {updatingId === aff.id ? <Spinner className="w-4 h-4" /> : aff.is_active ? 'Pausar Link Atual' : 'Reativar Link'}
                         </button>
                       </div>
                     )}

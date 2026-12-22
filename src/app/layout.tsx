@@ -47,19 +47,19 @@ export default function RootLayout({
           {process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID && (
             <script
               async
-              src={`[https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=$](https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=$){process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID}`}
+              src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID}`}
               crossOrigin="anonymous"
             />
           )}
         </head>
         <body className="font-sans antialiased bg-[#140a0f] text-stone-200">
-          <NativeAuthListener/>
-          <Suspense fallback="{null}">
-            <RefTracker/>
+          <NativeAuthListener />
+          <Suspense fallback={null}>
+            <RefTracker />
           </Suspense>
           {children}
-          <BottomNav/>
-          <AdBanner format="horizontal" slotId="GLOBAL_BOTTOM_SLOT"/>
+          <BottomNav />
+          <AdBanner format="horizontal" slotId="GLOBAL_BOTTOM_SLOT" />
         </body>
       </html>
     </ClerkProvider>
