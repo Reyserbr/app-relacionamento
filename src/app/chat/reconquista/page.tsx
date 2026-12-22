@@ -7,6 +7,15 @@ import RewardedAdModal from "@/components/RewardedAdModal";
 import AssistantMessageCard from "@/components/AssistantMessageCard";
 import AdBanner from "@/components/AdBanner";
 import { showPostFormInterstitialOnce } from "@/lib/admob";
+import {
+  useChatTheme,
+  ChatThemeButton,
+  ChatThemePreviewBar,
+  ChatThemePickerModal,
+  DisguiseAvatar,
+  DisguiseEmptyPreview,
+  formatBubbleTime,
+} from "@/components/ChatDisguise";
 
 interface Attachment {
   name: string;
@@ -80,6 +89,27 @@ export default function ReconquistaChat() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const {
+    activeTheme,
+    previewTheme,
+    effectiveTheme,
+    disguiseName,
+    safeDisguiseName,
+    updateDisguiseName,
+    showThemePicker,
+    setShowThemePicker,
+    showThemeAdModal,
+    setShowThemeAdModal,
+    selectThemeOption,
+    cancelPreview,
+    confirmPreview,
+    completeThemeAdReward,
+  } = useChatTheme(isPremium);
+
+  const isWhatsApp = effectiveTheme === "whatsapp";
+  const isInstagram = effectiveTheme === "instagram";
+  const isDisguised = effectiveTheme !== "default";
 
   const BASE_FREE_LIMIT = 1;
   const AD_BONUS_STEP = 1;
@@ -398,14 +428,28 @@ export default function ReconquistaChat() {
     return tokens.map((token, index) => {
       if (token.startsWith("**") && token.endsWith("**")) {
         return (
-          <strong key={index} className="font-semibold text-rose-950 dark:text-rose-300">
+          <strong
+            key={index}
+            className={
+              isDisguised
+                ? "font-semibold text-white"
+                : "font-semibold text-rose-950 dark:text-rose-300"
+            }
+          >
             {token.slice(2, -2)}
           </strong>
         );
       }
       if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
         return (
-          <em key={index} className="italic text-stone-700 dark:text-stone-300 font-medium">
+          <em
+            key={index}
+            className={
+              isDisguised
+                ? "italic text-white/90 font-medium"
+                : "italic text-stone-700 dark:text-stone-300 font-medium"
+            }
+          >
             {token.slice(1, -1)}
           </em>
         );
@@ -507,8 +551,42 @@ export default function ReconquistaChat() {
     await sendRawMessage(resumo, attachments);
   };
 
+  const shellBgClass = isWhatsApp
+    ? "bg-[#0b141a]"
+    : isInstagram
+    ? "bg-black"
+    : "bg-[#faf7f5] dark:bg-[#1a0b12]";
+
+  const sidebarThemeClass = isWhatsApp
+    ? "bg-[#111b21] border-[#222d34]"
+    : isInstagram
+    ? "bg-[#0a0a0a] border-white/10"
+    : "bg-white dark:bg-[#14080e] border-stone-200/80 dark:border-rose-300/10";
+
+  const chatAreaThemeClass = isWhatsApp
+    ? "bg-[#0b141a]"
+    : isInstagram
+    ? "bg-black"
+    : "bg-[#faf7f5] dark:bg-gradient-to-b dark:from-[#1f0d16] dark:via-[#1a0b12] dark:to-[#14080e]";
+
+  const headerThemeClass = isWhatsApp
+    ? "bg-[#202c33] border-[#2a3942]"
+    : isInstagram
+    ? "bg-black border-white/10"
+    : "bg-white/90 dark:bg-[#1a0b12]/90 backdrop-blur-md border-stone-200/60 dark:border-rose-300/10";
+
+  const mainBgStyle = isWhatsApp
+    ? {
+        backgroundImage:
+          "radial-gradient(rgba(255,255,255,0.035) 1px, transparent 1px)",
+        backgroundSize: "18px 18px",
+      }
+    : undefined;
+
   return (
-    <div className="fixed inset-0 flex h-[100dvh] w-full bg-[#faf7f5] dark:bg-[#1a0b12] font-sans overflow-hidden transition-colors">
+    <div
+      className={`fixed inset-0 flex h-[100dvh] w-full font-sans overflow-hidden transition-colors ${shellBgClass}`}
+    >
       {isSidebarOpen && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-30 lg:hidden"
@@ -518,11 +596,11 @@ export default function ReconquistaChat() {
 
       {/* SIDEBAR RETRÁTIL */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 bg-white dark:bg-[#14080e] border-r border-stone-200/80 dark:border-rose-300/10 flex flex-col transition-all duration-200 ${
+        className={`fixed lg:static inset-y-0 left-0 z-40 border-r flex flex-col transition-all duration-200 ${sidebarThemeClass} ${
           isSidebarOpen ? "translate-x-0 w-[82%] max-w-[300px]" : "-translate-x-full lg:translate-x-0"
         } ${isDesktopCollapsed ? "lg:w-[68px]" : "lg:w-72"}`}
       >
-        <div className="h-14 px-3.5 border-b border-stone-100 dark:border-rose-300/10 flex items-center justify-between shrink-0">
+        <div className="h-14 px-3.5 border-b border-stone-100 dark:border-white/10 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -546,7 +624,7 @@ export default function ReconquistaChat() {
               isDesktopCollapsed ? "lg:hidden" : ""
             }`}
           >
-            LilithLove
+            {isDisguised ? "Conversas" : "LilithLove"}
           </Link>
 
           <button
@@ -562,15 +640,21 @@ export default function ReconquistaChat() {
           <button
             type="button"
             onClick={() => startDraftSession(true)}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#381826] hover:bg-[#4a2033] text-rose-100 font-semibold text-xs transition-colors shadow-sm ${
-              isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""
-            }`}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-semibold text-xs transition-colors shadow-sm ${
+              isWhatsApp
+                ? "bg-[#00a884] hover:bg-[#029676] text-[#0b141a]"
+                : isInstagram
+                ? "bg-[#262626] hover:bg-[#333333] text-white"
+                : "bg-[#381826] hover:bg-[#4a2033] text-rose-100"
+            } ${isDesktopCollapsed ? "lg:justify-center lg:px-0" : ""}`}
             title="Novo Caso de Reconquista"
           >
-            <svg className="w-4 h-4 text-rose-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
-            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>Novo Caso</span>
+            <span className={isDesktopCollapsed ? "lg:hidden" : ""}>
+              {isDisguised ? "Nova Conversa" : "Novo Caso"}
+            </span>
           </button>
 
           <button
@@ -624,7 +708,7 @@ export default function ReconquistaChat() {
           }`}
         >
           <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
-            Meus Casos de Reconquista
+            {isDisguised ? "Histórico" : "Meus Casos de Reconquista"}
           </p>
           {sessions.length === 0 ? (
             <p className="px-2.5 py-3 text-[11px] text-stone-400 dark:text-stone-500">
@@ -637,12 +721,14 @@ export default function ReconquistaChat() {
                 onClick={() => selectSession(s)}
                 className={`group flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer transition-colors text-left ${
                   s.id === activeSessionId
-                    ? "bg-rose-500/15 text-rose-950 dark:text-rose-100 font-medium"
+                    ? isDisguised
+                      ? "bg-white/10 text-white font-medium"
+                      : "bg-rose-500/15 text-rose-950 dark:text-rose-100 font-medium"
                     : "hover:bg-stone-100 dark:hover:bg-white/[0.06] text-stone-700 dark:text-stone-300"
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1 pr-1.5">
-                  <svg className="w-3.5 h-3.5 text-rose-400/80 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <svg className="w-3.5 h-3.5 text-stone-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
                   </svg>
                   <div className="min-w-0 flex-1">
@@ -664,7 +750,11 @@ export default function ReconquistaChat() {
           )}
         </div>
 
-        <div className={`p-3 border-t border-stone-100 dark:border-rose-300/10 flex items-center justify-between text-xs text-stone-500 ${isDesktopCollapsed ? "lg:justify-center" : ""}`}>
+        <div
+          className={`p-3 border-t border-stone-100 dark:border-white/10 flex items-center justify-between text-xs text-stone-500 ${
+            isDesktopCollapsed ? "lg:justify-center" : ""
+          }`}
+        >
           <UserButton afterSignOutUrl="/" />
           <span className={`text-[11px] truncate ml-2 ${isDesktopCollapsed ? "lg:hidden" : ""}`}>
             Sincronizado na conta
@@ -673,55 +763,125 @@ export default function ReconquistaChat() {
       </aside>
 
       {/* ÁREA PRINCIPAL */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0 bg-[#faf7f5] dark:bg-gradient-to-b dark:from-[#1f0d16] dark:via-[#1a0b12] dark:to-[#14080e]">
-        <header className="relative z-20 h-14 flex items-center justify-between gap-2 px-3 sm:px-5 bg-white/90 dark:bg-[#1a0b12]/90 backdrop-blur-md border-b border-stone-200/60 dark:border-rose-300/10 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setIsSidebarOpen(true)}
-              className="lg:hidden w-9 h-9 rounded-full bg-stone-100 dark:bg-[#28121d] hover:bg-stone-200 text-stone-700 dark:text-stone-200 flex items-center justify-center shrink-0"
-              title="Abrir Menu e Histórico"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5" />
-              </svg>
-            </button>
+      <div className={`flex-1 flex flex-col h-full overflow-hidden min-w-0 ${chatAreaThemeClass}`}>
+        <header
+          className={`relative z-20 h-14 flex items-center justify-between gap-2 px-3 sm:px-5 border-b shrink-0 ${headerThemeClass}`}
+        >
+          {isDisguised ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <Link
+                href="/"
+                className="w-8 h-8 rounded-full hover:bg-white/10 text-stone-200 flex items-center justify-center shrink-0 transition-colors"
+                title="Voltar para o Início"
+              >
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                </svg>
+              </Link>
 
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-100/80 dark:bg-white/[0.06] hover:bg-rose-500/15 text-stone-700 dark:text-stone-200 hover:text-rose-600 dark:hover:text-rose-300 text-xs font-semibold transition-colors shrink-0"
-              title="Voltar para a Tela Inicial"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-              </svg>
-              <span>Início</span>
-            </Link>
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                className="lg:hidden w-8 h-8 rounded-full hover:bg-white/10 text-stone-300 flex items-center justify-center shrink-0"
+                title="Conversas"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowThemePicker(true)}
+                className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-90 transition-opacity"
+                title="Trocar nome ou tema discreto"
+              >
+                <DisguiseAvatar theme={effectiveTheme} />
+                <div className="min-w-0 leading-tight">
+                  <p className="text-sm font-semibold text-white truncate">
+                    {safeDisguiseName}
+                  </p>
+                  <p
+                    className={`text-[11px] truncate ${
+                      isWhatsApp ? "text-[#8696a0]" : "text-[#a8a8a8]"
+                    }`}
+                  >
+                    {isLoading
+                      ? "digitando..."
+                      : isWhatsApp
+                      ? "online"
+                      : "Ativo(a) agora"}
+                  </p>
+                </div>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                className="lg:hidden w-9 h-9 rounded-full bg-stone-100 dark:bg-[#28121d] hover:bg-stone-200 text-stone-700 dark:text-stone-200 flex items-center justify-center shrink-0"
+                title="Abrir Menu e Histórico"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5" />
+                </svg>
+              </button>
+
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-100/80 dark:bg-white/[0.06] hover:bg-rose-500/15 text-stone-700 dark:text-stone-200 hover:text-rose-600 dark:hover:text-rose-300 text-xs font-semibold transition-colors shrink-0"
+                title="Voltar para a Tela Inicial"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                </svg>
+                <span>Início</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setShowQuestionnaire(true)}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-[#28121d] transition-colors min-w-0"
+              >
+                <svg className="w-4 h-4 text-rose-500 shrink-0 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                </svg>
+                <span className="font-serif font-bold text-stone-900 dark:text-white text-base sm:text-lg truncate">
+                  Reconquiste
+                </span>
+                <span className="text-xs text-stone-400">▾</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <ChatThemeButton
+              effectiveTheme={effectiveTheme}
+              onClick={() => setShowThemePicker(true)}
+              accent="rose"
+            />
 
             <button
               type="button"
               onClick={() => setShowQuestionnaire(true)}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-[#28121d] transition-colors min-w-0"
-            >
-              <svg className="w-4 h-4 text-rose-500 shrink-0 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
-              </svg>
-              <span className="font-serif font-bold text-stone-900 dark:text-white text-base sm:text-lg truncate">
-                Reconquiste
-              </span>
-              <span className="text-xs text-stone-400">▾</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowQuestionnaire(true)}
-              className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-[#28121d] border border-stone-200/70 dark:border-rose-300/15 hover:bg-rose-100 dark:hover:bg-[#381826] text-stone-700 dark:text-stone-200 flex items-center justify-center transition-colors"
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors ${
+                isDisguised
+                  ? "bg-white/5 border-white/10 hover:bg-white/10 text-stone-300"
+                  : "bg-stone-100 dark:bg-[#28121d] border-stone-200/70 dark:border-rose-300/15 hover:bg-rose-100 dark:hover:bg-[#381826] text-stone-700 dark:text-stone-200"
+              }`}
               title="Ficha de Diagnóstico"
             >
-              <svg className="w-4 h-4 text-rose-500 dark:text-rose-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <svg
+                className={`w-4 h-4 ${
+                  isDisguised ? "text-stone-300" : "text-rose-500 dark:text-rose-300"
+                }`}
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" />
               </svg>
             </button>
@@ -730,15 +890,19 @@ export default function ReconquistaChat() {
               onClick={() => {
                 if (!isPremium) setShowPaywallModal(true);
               }}
-              className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
-                isPremium
+              className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg border transition-colors ${
+                isDisguised
+                  ? "bg-white/5 text-stone-300 border-white/10"
+                  : isPremium
                   ? "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-400/30 cursor-default"
                   : "bg-rose-50 dark:bg-[#28121d] text-rose-900 dark:text-rose-200 border-rose-200 dark:border-rose-300/20"
               }`}
             >
-              <svg className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
-              </svg>
+              {!isDisguised && (
+                <svg className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
+                </svg>
+              )}
               <span>
                 {isPremium ? (
                   "VIP"
@@ -750,34 +914,63 @@ export default function ReconquistaChat() {
               </span>
             </button>
 
-            <UserButton afterSignOutUrl="/" />
+            {!isDisguised && <UserButton afterSignOutUrl="/" />}
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 space-y-6 max-w-3xl w-full mx-auto [scrollbar-width:thin] [scrollbar-color:rgba(244,63,94,0.2)_transparent]">
+        {/* BARRA DE PRÉ-VISUALIZAÇÃO E CONFIRMAÇÃO DO TEMA DISCRETO */}
+        <ChatThemePreviewBar
+          previewTheme={previewTheme}
+          isPremium={isPremium}
+          onCancel={cancelPreview}
+          onConfirm={confirmPreview}
+        />
+
+        <main
+          style={mainBgStyle}
+          className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 max-w-3xl w-full mx-auto [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.15)_transparent]"
+        >
           {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center px-3 space-y-4">
-              <div className="w-16 h-16 bg-gradient-to-tr from-rose-500/15 to-orange-500/10 dark:from-[#381826] dark:to-[#240e18] border border-rose-200 dark:border-rose-300/20 rounded-2xl flex items-center justify-center text-rose-600 dark:text-rose-300 shadow-md">
-                <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
-                </svg>
+            isDisguised ? (
+              <div className="flex flex-col items-center justify-center min-h-full text-center px-2 space-y-5">
+                <DisguiseEmptyPreview theme={effectiveTheme} />
+
+                <button
+                  type="button"
+                  onClick={() => setShowQuestionnaire(true)}
+                  className={`px-4 py-2 rounded-full text-xs font-medium border transition-colors ${
+                    isWhatsApp
+                      ? "bg-[#202c33] hover:bg-[#2a3942] border-[#2a3942] text-[#d1d7db]"
+                      : "bg-[#1a1a1a] hover:bg-[#262626] border-white/10 text-stone-200"
+                  }`}
+                >
+                  Abrir Questionário de Diagnóstico
+                </button>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-stone-800 dark:text-stone-100">
-                Operação Reconquista
-              </h2>
-              <p className="text-stone-500 dark:text-stone-300/80 max-w-md text-xs sm:text-sm leading-relaxed">
-                Preencha a ficha do seu caso para receber uma orientação precisa, grave um áudio desabafando ou aperte <strong>Ctrl+V para colar prints</strong> da conversa.
-              </p>
-              <button
-                onClick={() => setShowQuestionnaire(true)}
-                className="px-5 py-2.5 rounded-xl bg-white dark:bg-[#28121d] hover:bg-rose-50 dark:hover:bg-[#381826] border border-stone-200 dark:border-rose-300/25 text-stone-800 dark:text-stone-100 text-xs sm:text-sm font-semibold shadow-sm transition-colors flex items-center gap-2"
-              >
-                <svg className="w-4 h-4 text-rose-500 dark:text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" />
-                </svg>
-                <span>Abrir Questionário de Diagnóstico</span>
-              </button>
-            </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-center px-3 space-y-4">
+                <div className="w-16 h-16 bg-gradient-to-tr from-rose-500/15 to-orange-500/10 dark:from-[#381826] dark:to-[#240e18] border border-rose-200 dark:border-rose-300/20 rounded-2xl flex items-center justify-center text-rose-600 dark:text-rose-300 shadow-md">
+                  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                  </svg>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-stone-800 dark:text-stone-100">
+                  Operação Reconquista
+                </h2>
+                <p className="text-stone-500 dark:text-stone-300/80 max-w-md text-xs sm:text-sm leading-relaxed">
+                  Preencha a ficha do seu caso para receber uma orientação precisa, grave um áudio desabafando ou aperte <strong>Ctrl+V para colar prints</strong> da conversa.
+                </p>
+                <button
+                  onClick={() => setShowQuestionnaire(true)}
+                  className="px-5 py-2.5 rounded-xl bg-white dark:bg-[#28121d] hover:bg-rose-50 dark:hover:bg-[#381826] border border-stone-200 dark:border-rose-300/25 text-stone-800 dark:text-stone-100 text-xs sm:text-sm font-semibold shadow-sm transition-colors flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4 text-rose-500 dark:text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" />
+                  </svg>
+                  <span>Abrir Questionário de Diagnóstico</span>
+                </button>
+              </div>
+            )
           ) : (
             messages.map((m) => {
               const msgAttachments =
@@ -798,6 +991,7 @@ export default function ReconquistaChat() {
                     onCopy={copyMessage}
                     attachment={m.attachment}
                     attachments={m.attachments}
+                    chatTheme={effectiveTheme}
                   />
                   {!isPremium && (
                     <AdBanner format="rectangle" slotId="RECONQUISTA_CHAT_INLINE" />
@@ -810,7 +1004,9 @@ export default function ReconquistaChat() {
                       {msgAttachments.map((att, idx) => (
                         <div
                           key={idx}
-                          className="rounded-2xl overflow-hidden border border-rose-400/25 bg-black/20 shadow-md"
+                          className={`rounded-2xl overflow-hidden border bg-black/20 shadow-md ${
+                            isDisguised ? "border-white/10" : "border-rose-400/25"
+                          }`}
                         >
                           {att.mimeType.startsWith("image/") && (
                             <img
@@ -827,30 +1023,47 @@ export default function ReconquistaChat() {
                     </div>
                   )}
 
-                  <div className="max-w-[88%] sm:max-w-[78%] rounded-3xl px-4 py-3 sm:px-5 sm:py-3.5 shadow-md whitespace-pre-wrap leading-relaxed text-sm sm:text-[15px] bg-gradient-to-br from-[#6b1630] to-[#4a0f21] text-rose-50 rounded-tr-sm border border-rose-400/20">
-                    <div>{formatText(m.content)}</div>
-                  </div>
+                  {isWhatsApp ? (
+                    <div className="max-w-[88%] sm:max-w-[78%] rounded-xl rounded-tr-none px-3.5 py-2.5 shadow-sm whitespace-pre-wrap leading-relaxed text-[14px] bg-[#005c4b] text-[#e9edef]">
+                      <div>{formatText(m.content)}</div>
+                      <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-[#aebac1]">
+                        <span>{formatBubbleTime(m.id)}</span>
+                        <span className="text-[#53bdeb] font-bold">✓✓</span>
+                      </div>
+                    </div>
+                  ) : isInstagram ? (
+                    <div className="max-w-[86%] sm:max-w-[75%] rounded-3xl rounded-br-md px-4 py-2.5 whitespace-pre-wrap leading-relaxed text-[14px] bg-gradient-to-br from-[#7c3aed] via-[#6366f1] to-[#3b82f6] text-white">
+                      <div>{formatText(m.content)}</div>
+                    </div>
+                  ) : (
+                    <div className="max-w-[88%] sm:max-w-[78%] rounded-3xl px-4 py-3 sm:px-5 sm:py-3.5 shadow-md whitespace-pre-wrap leading-relaxed text-sm sm:text-[15px] bg-gradient-to-br from-[#6b1630] to-[#4a0f21] text-rose-50 rounded-tr-sm border border-rose-400/20">
+                      <div>{formatText(m.content)}</div>
+                    </div>
+                  )}
 
-                  <div className="flex items-center gap-3 mt-1 px-2 text-[11px] text-stone-400 dark:text-stone-500">
+                  <div
+                    className={`flex items-center gap-3 mt-1 px-2 text-[10px] sm:text-[11px] ${
+                      isWhatsApp
+                        ? "text-[#8696a0]"
+                        : isInstagram
+                        ? "text-[#737373]"
+                        : "text-stone-400 dark:text-stone-500"
+                    }`}
+                  >
+                    {isInstagram && <span>Visto</span>}
                     <button
                       type="button"
                       onClick={() => copyMessage(m.id, m.content)}
-                      className="hover:text-rose-600 dark:hover:text-rose-400 transition-colors flex items-center gap-1"
+                      className="hover:text-stone-200 transition-colors flex items-center gap-1"
                     >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                      </svg>
-                      <span>{copiedId === m.id ? "Copiado" : "Copiar texto"}</span>
+                      <span>{copiedId === m.id ? "Copiado" : "Copiar"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => sendRawMessage(m.content, msgAttachments)}
                       disabled={isLoading}
-                      className="hover:text-rose-600 dark:hover:text-rose-400 transition-colors flex items-center gap-1"
+                      className="hover:text-stone-200 transition-colors flex items-center gap-1"
                     >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                      </svg>
                       <span>Reenviar</span>
                     </button>
                   </div>
@@ -859,33 +1072,57 @@ export default function ReconquistaChat() {
             })
           )}
 
-          {isLoading && (
-            <div className="flex items-center gap-3 py-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#381826] to-[#6b1630] border border-rose-400/30 flex items-center justify-center text-rose-200 shrink-0 animate-pulse">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-                </svg>
+          {isLoading &&
+            (isDisguised ? (
+              <div className="flex items-center gap-2 py-1">
+                {isInstagram && <DisguiseAvatar theme="instagram" size="sm" />}
+                <div
+                  className={`px-4 py-2.5 rounded-2xl text-xs font-medium animate-pulse ${
+                    isWhatsApp
+                      ? "bg-[#202c33] text-[#8696a0] rounded-tl-none"
+                      : "bg-[#262626] text-[#a8a8a8] rounded-bl-md"
+                  }`}
+                >
+                  Digitando...
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-300 font-medium">
-                <span>Lendo seu relato com atenção e sentindo o momento de vocês...</span>
+            ) : (
+              <div className="flex items-center gap-3 py-2">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#381826] to-[#6b1630] border border-rose-400/30 flex items-center justify-center text-rose-200 shrink-0 animate-pulse">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                  </svg>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-300 font-medium">
+                  <span>Lendo seu relato com atenção e sentindo o momento de vocês...</span>
+                </div>
               </div>
-            </div>
-          )}
+            ))}
           <div ref={messagesEndRef} />
         </main>
 
         {/* BARRA DE DIGITAÇÃO */}
-        <footer className="relative z-20 px-3 sm:px-6 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] bg-transparent shrink-0">
+        <footer
+          className={`relative z-20 px-3 sm:px-6 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] shrink-0 ${
+            isWhatsApp ? "bg-[#0b141a]" : isInstagram ? "bg-black" : "bg-transparent"
+          }`}
+        >
           <div className="max-w-3xl mx-auto">
             {isLimitReached ? (
-              <div className="bg-rose-950 text-white p-3.5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shadow-md">
+              <div
+                className={`p-3.5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-2.5 shadow-md ${
+                  isDisguised
+                    ? "bg-[#202c33] text-stone-100 border border-white/10"
+                    : "bg-rose-950 text-white"
+                }`}
+              >
                 <div className="text-center sm:text-left">
                   <p className="font-serif font-bold text-xs sm:text-sm text-amber-300">
                     {canUnlockMoreWithAds
                       ? `Limite de ${totalAllowed} análise(s) gratuita(s) atingido.`
                       : `Limite máximo de ${MAX_TOTAL_FREE_REQUESTS} análises gratuitas atingido!`}
                   </p>
-                  <p className="text-[11px] text-rose-100">
+                  <p className="text-[11px] text-stone-300">
                     {canUnlockMoreWithAds
                       ? "Assista 1 anúncio rápido para liberar +1 análise ou desbloqueie o Plano VIP completo."
                       : "Para acessar a estratégia completa de reconquista e continuar conversando sem limites, torne-se VIP."}
@@ -902,7 +1139,13 @@ export default function ReconquistaChat() {
             ) : (
               <form
                 onSubmit={handleSend}
-                className="flex flex-col bg-white dark:bg-[#26121c] border border-stone-300/90 dark:border-rose-300/20 rounded-[28px] px-3 py-2 shadow-lg transition-all"
+                className={`flex flex-col rounded-[28px] px-3 py-2 shadow-lg transition-all border ${
+                  isWhatsApp
+                    ? "bg-[#202c33] border-[#2a3942]"
+                    : isInstagram
+                    ? "bg-[#121212] border-white/15"
+                    : "bg-white dark:bg-[#26121c] border-stone-300/90 dark:border-rose-300/20"
+                }`}
               >
                 <input
                   type="file"
@@ -918,7 +1161,7 @@ export default function ReconquistaChat() {
                     {attachments.map((att, idx) => (
                       <div
                         key={idx}
-                        className="relative group shrink-0 w-14 h-14 rounded-2xl overflow-hidden border border-rose-300/40 bg-black/20 shadow-sm"
+                        className="relative group shrink-0 w-14 h-14 rounded-2xl overflow-hidden border border-white/20 bg-black/20 shadow-sm"
                       >
                         {att.mimeType.startsWith("image/") ? (
                           <img
@@ -927,7 +1170,7 @@ export default function ReconquistaChat() {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-rose-300 text-xs font-bold">
+                          <div className="w-full h-full flex items-center justify-center text-stone-300 text-xs font-bold">
                             Áudio
                           </div>
                         )}
@@ -945,7 +1188,7 @@ export default function ReconquistaChat() {
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="w-14 h-14 rounded-2xl border border-dashed border-stone-300 dark:border-rose-300/30 hover:border-rose-400 flex flex-col items-center justify-center text-stone-400 dark:text-rose-300/70 text-[10px] shrink-0 transition-colors"
+                        className="w-14 h-14 rounded-2xl border border-dashed border-stone-400/40 hover:border-white/60 flex flex-col items-center justify-center text-stone-400 text-[10px] shrink-0 transition-colors"
                         title="Adicionar mais um print"
                       >
                         <span className="text-base leading-none">+</span>
@@ -960,7 +1203,13 @@ export default function ReconquistaChat() {
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     title="Adicionar Prints, Fotos ou Áudio"
-                    className="w-9 h-9 rounded-full hover:bg-stone-100 dark:hover:bg-white/10 text-stone-600 dark:text-stone-300 flex items-center justify-center shrink-0 transition-colors"
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      isInstagram
+                        ? "bg-[#3797f0] hover:bg-[#2b85dc] text-white"
+                        : isWhatsApp
+                        ? "hover:bg-white/10 text-[#8696a0]"
+                        : "hover:bg-stone-100 dark:hover:bg-white/10 text-stone-600 dark:text-stone-300"
+                    }`}
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -978,9 +1227,19 @@ export default function ReconquistaChat() {
                       }
                     }}
                     rows={Math.min(5, Math.max(1, input.split("\n").length))}
-                    placeholder="Pergunte ao Reconquiste (ou cole prints com Ctrl+V)"
+                    placeholder={
+                      isDisguised
+                        ? "Mensagem..."
+                        : "Pergunte ao Reconquiste (ou cole prints com Ctrl+V)"
+                    }
                     style={{ border: "none", outline: "none", boxShadow: "none" }}
-                    className="flex-1 bg-transparent !border-0 !ring-0 !outline-none !shadow-none appearance-none text-stone-800 dark:text-stone-100 placeholder-stone-400 dark:placeholder-stone-400/80 px-1 py-1 text-sm sm:text-base resize-none max-h-36 overflow-y-auto leading-normal [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                    className={`flex-1 bg-transparent !border-0 !ring-0 !outline-none !shadow-none appearance-none px-1 py-1 text-sm sm:text-base resize-none max-h-36 overflow-y-auto leading-normal [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
+                      isWhatsApp
+                        ? "text-[#e9edef] placeholder-[#8696a0]"
+                        : isInstagram
+                        ? "text-white placeholder-[#737373]"
+                        : "text-stone-800 dark:text-stone-100 placeholder-stone-400 dark:placeholder-stone-400/80"
+                    }`}
                   />
 
                   <button
@@ -990,6 +1249,8 @@ export default function ReconquistaChat() {
                     className={`h-9 rounded-full transition-all shrink-0 flex items-center justify-center gap-1 ${
                       isRecording
                         ? "bg-rose-600 text-white animate-pulse px-3"
+                        : isWhatsApp
+                        ? "w-9 hover:bg-white/10 text-[#8696a0]"
                         : "w-9 hover:bg-stone-100 dark:hover:bg-white/10 text-stone-500 dark:text-stone-300"
                     }`}
                   >
@@ -1002,7 +1263,13 @@ export default function ReconquistaChat() {
                   <button
                     type="submit"
                     disabled={isLoading || (!input.trim() && attachments.length === 0)}
-                    className="w-9 h-9 bg-[#5c162e] hover:bg-[#731c3a] dark:bg-[#7a1c3a] dark:hover:bg-[#912246] text-white rounded-full disabled:opacity-40 flex items-center justify-center shrink-0 transition-all shadow-sm"
+                    className={`w-9 h-9 text-white rounded-full disabled:opacity-40 flex items-center justify-center shrink-0 transition-all shadow-sm ${
+                      isWhatsApp
+                        ? "bg-[#00a884] hover:bg-[#029676]"
+                        : isInstagram
+                        ? "bg-[#3797f0] hover:bg-[#2b85dc]"
+                        : "bg-[#5c162e] hover:bg-[#731c3a] dark:bg-[#7a1c3a] dark:hover:bg-[#912246]"
+                    }`}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" />
@@ -1175,6 +1442,22 @@ export default function ReconquistaChat() {
           </div>
         </div>
       )}
+
+      {/* MODAL DE TEMAS DISCRETOS + ANÚNCIO RECOMPENSADO INFINITO */}
+      <ChatThemePickerModal
+        isOpen={showThemePicker}
+        onClose={() => setShowThemePicker(false)}
+        activeTheme={activeTheme}
+        previewTheme={previewTheme}
+        disguiseName={disguiseName}
+        onDisguiseNameChange={updateDisguiseName}
+        onSelectTheme={selectThemeOption}
+        isPremium={isPremium}
+        showAdModal={showThemeAdModal}
+        onCloseAdModal={() => setShowThemeAdModal(false)}
+        onRewardEarned={completeThemeAdReward}
+        adTheme="rose"
+      />
 
       <RewardedAdModal
         isOpen={showPaywallModal && !isPremium}
