@@ -63,7 +63,7 @@ const ADMIN_LESSONS_LIST = [
 
 function Spinner({ className = 'w-5 h-5' }: { className?: string }) {
   return (
-    <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
       <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
     </svg>
@@ -93,7 +93,7 @@ function parseAffiliateLinks(rawLink: string) {
 
 export default function AdminAffiliates() {
   const [affiliates, setAffiliates] = useState<Affiliate[]>([]);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [stats, setStats] = useState<Stats null |>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
@@ -123,11 +123,14 @@ export default function AdminAffiliates() {
   const [notifLinkLabel, setNotifLinkLabel] = useState('Conferir Agora');
   const [notifShowPopup, setNotifShowPopup] = useState(true);
   const [savingNotif, setSavingNotif] = useState(false);
+  const [uploadingNotifImg, setUploadingNotifImg] = useState(false);
   const [notifSavedMsg, setNotifSavedMsg] = useState('');
 
-  // Carrossel de Banners da Home
+  // Carrossel de Banners da Home (com upload direto)
   const [banners, setBanners] = useState<BannerItem[]>([]);
   const [savingBanners, setSavingBanners] = useState(false);
+  const [uploadingBannerIdx, setUploadingBannerIdx] = useState<number | null>(null);
+  const [bannerUploadError, setBannerUploadError] = useState('');
   const [bannersSavedMsg, setBannersSavedMsg] = useState('');
 
   // Configurações de Rede de Anúncios
@@ -195,6 +198,50 @@ export default function AdminAffiliates() {
       setError(err?.message ?? 'Erro ao carregar');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function uploadImageFile(file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch('/api/admin/upload-banner', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.url) {
+      throw new Error(data?.error || 'Falha ao enviar imagem.');
+    }
+    return data.url as string;
+  }
+
+  async function handleBannerFileUpload(index: number, file?: File | null) {
+    if (!file) return;
+    setBannerUploadError('');
+    setUploadingBannerIdx(index);
+    try {
+      const url = await uploadImageFile(file);
+      handleBannerChange(index, 'imageUrl', url);
+    } catch (err: any) {
+      setBannerUploadError(err?.message || 'Erro ao subir imagem do banner.');
+    } finally {
+      setUploadingBannerIdx(null);
+    }
+  }
+
+  async function handleNotifFileUpload(file?: File | null) {
+    if (!file) return;
+    setNotifSavedMsg('');
+    setUploadingNotifImg(true);
+    try {
+      const url = await uploadImageFile(file);
+      setNotifImageUrl(url);
+    } catch (err: any) {
+      setNotifSavedMsg(`❌ ${err?.message || 'Erro ao subir imagem.'}`);
+    } finally {
+      setUploadingNotifImg(false);
     }
   }
 
@@ -417,7 +464,7 @@ export default function AdminAffiliates() {
       badge: 'OFERTA ESPECIAL',
       price: 'R$ 97,90',
       period: '/trimestre',
-      checkoutUrl: plans[0]?.checkoutUrl || 'https://pay.cakto.com.br/seu-link',
+      checkoutUrl: plans[0]?.checkoutUrl || '[https://pay.cakto.com.br/seu-link](https://pay.cakto.com.br/seu-link)',
       benefits: [
         'Conversas ilimitadas com a Lilith',
         'Análise de conversas e detecção de red flags',
@@ -506,7 +553,7 @@ export default function AdminAffiliates() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[50vh] text-rose-600 dark:text-rose-300">
-        <Spinner className="w-8 h-8" />
+        <Spinner className="w-8 h-8"/>
       </div>
     );
   }
@@ -525,7 +572,7 @@ export default function AdminAffiliates() {
         <span>🛡️</span> Painel do Administrador
       </h1>
       <p className="text-stone-500 dark:text-stone-300 mb-6">
-        Controle geral da plataforma: modo Play Store, login Google, notificações próprias, carrossel de banners, anúncios, planos e afiliados.
+        Controle geral da plataforma: modo Play Store, login Google, notificações próprias, carrossel de banners com upload direto, anúncios, planos e afiliados.
       </p>
 
       {/* CENTRAL DE 7 ALAVANCAS GLOBAIS */}
@@ -748,6 +795,187 @@ export default function AdminAffiliates() {
         )}
       </div>
 
+      {/* GERENCIADOR DO CARROSSEL DE BANNERS DA HOME (COM UPLOAD DIRETO) */}
+      <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-stone-100 dark:border-white/10">
+          <div>
+            <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex items-center gap-2">
+              <span>🖼️</span> Carrossel de Banners (Home Logada)
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+              Suba a imagem direto do PC ou celular (recomendado formato horizontal, ex.: 1200×480 px) e clique em salvar. Se não houver nenhum ativo, o carrossel fica invisível na Home.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddBanner}
+            className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold shrink-0 transition-colors"
+          >
+            + Adicionar Banner
+          </button>
+        </div>
+
+        {bannerUploadError && (
+          <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+            ❌ {bannerUploadError}
+          </div>
+        )}
+
+        {banners.length === 0 ? (
+          <p className="text-xs text-stone-400 text-center py-6">
+            Nenhum banner cadastrado ainda. Clique em &ldquo;+ Adicionar Banner&rdquo; para criar o primeiro.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {banners.map((banner, idx) => (
+              <div
+                key={banner.id || idx}
+                className="p-4 rounded-2xl bg-stone-50/80 dark:bg-[#140a0f]/60 border border-stone-200 dark:border-white/10 space-y-3 text-xs sm:text-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    Banner #{idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveBanner(idx)}
+                    className="text-xs font-semibold text-red-500 hover:underline"
+                  >
+                    🗑️ Remover
+                  </button>
+                </div>
+
+                {/* PRÉ-VISUALIZAÇÃO + UPLOAD DIRETO */}
+                <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                  <div className="w-full sm:w-52 aspect-[16/7] rounded-xl overflow-hidden bg-black/40 border border-white/10 flex items-center justify-center shrink-0">
+                    {banner.imageUrl ? (
+                      <img
+                        src={banner.imageUrl}
+                        alt={`Banner ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[11px] text-stone-500">Sem imagem</span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 w-full space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer transition-colors">
+                        <span>{uploadingBannerIdx === idx ? '⏳ Enviando...' : '📤 Enviar Imagem'}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          disabled={uploadingBannerIdx === idx}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            handleBannerFileUpload(idx, f);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                      <span className="text-[11px] text-stone-400">
+                        JPG, PNG ou WEBP (até 5 MB)
+                      </span>
+                    </div>
+
+                    <input
+                      type="url"
+                      placeholder="Ou cole uma URL direta de imagem..."
+                      value={banner.imageUrl}
+                      onChange={(e) => handleBannerChange(idx, 'imageUrl', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      Link ao Clicar (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="/chat/reconquista ou https://..."
+                      value={banner.linkUrl || ''}
+                      onChange={(e) => handleBannerChange(idx, 'linkUrl', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15 font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      Título sobre o Banner (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Deixe vazio se a arte já tiver texto"
+                      value={banner.title || ''}
+                      onChange={(e) => handleBannerChange(idx, 'title', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                      Subtítulo (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Texto curto complementar..."
+                      value={banner.subtitle || ''}
+                      onChange={(e) => handleBannerChange(idx, 'subtitle', e.target.value)}
+                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-5 pt-1 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={banner.active}
+                      onChange={(e) => handleBannerChange(idx, 'active', e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <span className="font-semibold text-stone-700 dark:text-stone-200">
+                      Banner Ativo
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(banner.hideOnAndroid)}
+                      onChange={(e) => handleBannerChange(idx, 'hideOnAndroid', e.target.checked)}
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                    <span className="text-stone-600 dark:text-stone-300">
+                      Ocultar no App Android (use se apontar para checkout externo)
+                    </span>
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={handleSaveBanners}
+            disabled={savingBanners || uploadingBannerIdx !== null}
+            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-rose-700 dark:hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50"
+          >
+            {savingBanners ? 'Salvando...' : '💾 Salvar Carrossel de Banners'}
+          </button>
+          {bannersSavedMsg && (
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              {bannersSavedMsg}
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* CENTRAL DE NOTIFICAÇÕES PRÓPRIA (SEM ONESIGNAL) */}
       <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
         <div className="pb-4 mb-5 border-b border-stone-100 dark:border-white/10">
@@ -755,7 +983,7 @@ export default function AdminAffiliates() {
             <span>🔔</span> Central de Notificações Própria (Sininho + Pop-up com Logo)
           </h2>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-            Envie novidades, atualizações ou avisos diretamente para os usuários sem depender de OneSignal. O aviso aparece no sininho do topo e, se marcado, abre um pop-up oficial com a logo da LilithLove assim que o usuário entrar.
+            Envie novidades, atualizações ou avisos diretamente para os usuários sem depender de OneSignal.
           </p>
         </div>
 
@@ -777,15 +1005,31 @@ export default function AdminAffiliates() {
 
             <div>
               <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                Link da Imagem / Banner (opcional)
+                Imagem / Banner (opcional — envie ou cole URL)
               </label>
-              <input
-                type="url"
-                placeholder="https://.../imagem-novidade.jpg"
-                value={notifImageUrl}
-                onChange={(e) => setNotifImageUrl(e.target.value)}
-                className="w-full rounded-xl px-3.5 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15 font-mono text-xs"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="url"
+                  placeholder="https://.../imagem.jpg"
+                  value={notifImageUrl}
+                  onChange={(e) => setNotifImageUrl(e.target.value)}
+                  className="flex-1 min-w-0 rounded-xl px-3 py-2.5 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15 font-mono text-xs"
+                />
+                <label className="px-3 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer shrink-0 transition-colors">
+                  <span>{uploadingNotifImg ? '⏳' : '📤 Subir'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={uploadingNotifImg}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      handleNotifFileUpload(f);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
             </div>
           </div>
 
@@ -845,7 +1089,7 @@ export default function AdminAffiliates() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <button
               type="submit"
-              disabled={savingNotif}
+              disabled={savingNotif || uploadingNotifImg}
               className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50"
             >
               {savingNotif ? 'Publicando...' : '🚀 Disparar Notificação Agora'}
@@ -907,151 +1151,6 @@ export default function AdminAffiliates() {
         )}
       </div>
 
-      {/* GERENCIADOR DO CARROSSEL DE BANNERS DA HOME */}
-      <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-stone-100 dark:border-white/10">
-          <div>
-            <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex items-center gap-2">
-              <span>🖼️</span> Carrossel de Banners (Home Logada)
-            </h2>
-            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-              Adicione banners rotativos para avisos, novidades ou propagandas próprias. Se não houver nenhum ativo, o carrossel fica invisível na Home.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleAddBanner}
-            className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-white/10 dark:hover:bg-white/20 text-stone-800 dark:text-stone-100 text-xs font-bold shrink-0 transition-colors"
-          >
-            + Adicionar Banner
-          </button>
-        </div>
-
-        {banners.length === 0 ? (
-          <p className="text-xs text-stone-400 text-center py-6">
-            Nenhum banner cadastrado ainda. Clique em &ldquo;+ Adicionar Banner&rdquo; para criar o primeiro.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {banners.map((banner, idx) => (
-              <div
-                key={banner.id || idx}
-                className="p-4 rounded-2xl bg-stone-50/80 dark:bg-[#140a0f]/60 border border-stone-200 dark:border-white/10 space-y-3 text-xs sm:text-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                    Banner #{idx + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveBanner(idx)}
-                    className="text-xs font-semibold text-red-500 hover:underline"
-                  >
-                    🗑️ Remover
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                      URL da Imagem (Ex: 1024x400) *
-                    </label>
-                    <input
-                      type="url"
-                      placeholder="https://.../banner.jpg"
-                      value={banner.imageUrl}
-                      onChange={(e) => handleBannerChange(idx, 'imageUrl', e.target.value)}
-                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15 font-mono text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                      Link ao Clicar (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="/chat/reconquista ou https://..."
-                      value={banner.linkUrl || ''}
-                      onChange={(e) => handleBannerChange(idx, 'linkUrl', e.target.value)}
-                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15 font-mono text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                      Título sobre o Banner (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Deixe vazio se a imagem já tiver texto"
-                      value={banner.title || ''}
-                      onChange={(e) => handleBannerChange(idx, 'title', e.target.value)}
-                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                      Subtítulo (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Texto curto complementar..."
-                      value={banner.subtitle || ''}
-                      onChange={(e) => handleBannerChange(idx, 'subtitle', e.target.value)}
-                      className="w-full rounded-xl px-3 py-2 bg-white dark:bg-white/5 border border-stone-200 dark:border-white/15"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-5 pt-1 text-xs">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={banner.active}
-                      onChange={(e) => handleBannerChange(idx, 'active', e.target.checked)}
-                      className="w-4 h-4 accent-emerald-600"
-                    />
-                    <span className="font-semibold text-stone-700 dark:text-stone-200">
-                      Banner Ativo
-                    </span>
-                  </label>
-
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(banner.hideOnAndroid)}
-                      onChange={(e) => handleBannerChange(idx, 'hideOnAndroid', e.target.checked)}
-                      className="w-4 h-4 accent-amber-500"
-                    />
-                    <span className="text-stone-600 dark:text-stone-300">
-                      Ocultar no App Android (use se o banner apontar para checkout externo)
-                    </span>
-                  </label>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={handleSaveBanners}
-            disabled={savingBanners}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-rose-700 dark:hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50"
-          >
-            {savingBanners ? 'Salvando...' : '💾 Salvar Carrossel de Banners'}
-          </button>
-          {bannersSavedMsg && (
-            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              {bannersSavedMsg}
-            </span>
-          )}
-        </div>
-      </div>
-
       {/* CENTRAL DE MONETIZAÇÃO & ANÚNCIOS (ADSENSE / MONETAG / ADSTERRA) */}
       <div className="bg-white dark:bg-white/[0.05] rounded-2xl shadow-md border border-stone-200 dark:border-white/10 p-6 mb-10">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-stone-100 dark:border-white/10">
@@ -1060,7 +1159,7 @@ export default function AdminAffiliates() {
               <span>📢</span> Central de Monetização & Códigos de Anúncios (Modo Free)
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-              Regras ativas: <strong>Lilith</strong> (5 grátis + 5 por anúncio) • <strong>Oráculo</strong> (3 grátis + 2 por anúncio) • <strong>Reconquista</strong> (1 grátis + 1 por anúncio, máx. 10).
+              Controle do provedor de anúncios Web (AdSense, Monetag, Adsterra ou HTML customizado).
             </p>
           </div>
 
@@ -1211,7 +1310,7 @@ export default function AdminAffiliates() {
               </label>
               <input
                 type="url"
-                placeholder="https://.../aula01.mp4 ou https://player.vimeo.com/video/..."
+                placeholder="https://.../aula01.mp4 ou [https://player.vimeo.com/video/](https://player.vimeo.com/video/)..."
                 value={lessonVideos[item.id] || ''}
                 onChange={(e) =>
                   setLessonVideos((prev) => ({ ...prev, [item.id]: e.target.value }))
@@ -1384,7 +1483,7 @@ export default function AdminAffiliates() {
             disabled={savingPlans}
             className="w-full sm:w-auto px-6 py-3 rounded-xl bg-rose-700 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm shadow transition-all disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {savingPlans ? <Spinner className="w-4 h-4" /> : <span>💾</span>}
+            {savingPlans ? <Spinner className="w-4 h-4"/> : <span>💾</span>}
             <span>Salvar Planos e Link Oficial da Cakto</span>
           </button>
 
@@ -1398,10 +1497,10 @@ export default function AdminAffiliates() {
 
       {/* Estatísticas gerais */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-        <StatCard label="Assinantes Premium" value={stats?.totalPremium ?? 0} tint="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" />
-        <StatCard label="Afiliados ativos" value={affiliates.filter((a) => a.is_active).length} tint="bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" />
-        <StatCard label="Total de afiliados" value={affiliates.length} tint="bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" />
-        <StatCard label="Indicações somadas" value={stats?.totalReferrals ?? 0} tint="bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200" />
+        <StatCard 0} ?? label="Assinantes Premium" tint="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" value="{stats?.totalPremium"/>
+        <StatCard label="Afiliados ativos" value="{affiliates.filter((a)"> a.is_active).length} tint="bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" />
+        <StatCard label="Total de afiliados" tint="bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" value="{affiliates.length}"/>
+        <StatCard 0} ?? label="Indicações somadas" tint="bg-stone-100 text-stone-700 dark:bg-white/10 dark:text-stone-200" value="{stats?.totalReferrals"/>
       </div>
 
       {/* Lista de afiliados */}
@@ -1476,7 +1575,7 @@ export default function AdminAffiliates() {
                               : 'bg-rose-600 hover:bg-rose-700 text-white'
                           }`}
                         >
-                          {updatingId === aff.id ? <Spinner className="w-4 h-4" /> : aff.is_active ? 'Pausar Link Atual' : 'Reativar Link'}
+                          {updatingId === aff.id ? <Spinner className="w-4 h-4"/> : aff.is_active ? 'Pausar Link Atual' : 'Reativar Link'}
                         </button>
                       </div>
                     )}

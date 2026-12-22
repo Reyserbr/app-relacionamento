@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { UserButton, useAuth } from "@clerk/nextjs";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import SalesNotification from "@/components/SalesNotification";
 import InstallPwaButton from "@/components/InstallPwaButton";
 import NotificationCenter, { AppNotification } from "@/components/NotificationCenter";
@@ -10,6 +11,7 @@ import { isNativeApp } from "@/lib/admob";
 
 export default function Navbar() {
   const { userId } = useAuth();
+  const pathname = usePathname();
   const [isPremium, setIsPremium] = useState(false);
   const [nativeMode, setNativeMode] = useState(false);
   const [hideAndroidCheckout, setHideAndroidCheckout] = useState(true);
@@ -26,7 +28,7 @@ export default function Navbar() {
       setIsPremium(true);
     }
 
-    fetch("/api/affiliate/config")
+    fetch("/api/affiliate/config", { cache: "no-store" })
       .then((r) => r.json())
       .then((cfg) => {
         if (typeof cfg?.hideAndroidCheckout === "boolean") {
@@ -66,7 +68,7 @@ export default function Navbar() {
     <>
       <header className="w-full bg-[#140a0f]/95 backdrop-blur-xl border-b border-white/[0.07] sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
+          <Link className="flex items-center gap-2 sm:gap-2.5 group shrink-0" href="/">
             <img
               src="/logo.png"
               alt="LilithLove Logo"
@@ -80,42 +82,34 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* NAVEGAÇÃO DESKTOP */}
-          <div className="hidden md:flex items-center gap-2.5">
+          {/* NAVEGAÇÃO DESKTOP DIRETA */}
+          <div className="hidden md:flex items-center gap-1.5">
             {userId && (
-              <Link
-                href="/chat/lilith"
-                className="inline-flex items-center gap-1.5 text-sm font-medium px-3 py-1.5 rounded-lg bg-white/[0.06] text-stone-200 hover:bg-rose-500/15 hover:text-rose-300 transition-all whitespace-nowrap"
-                title="Acessar meus chats abertos"
-              >
-                <svg className="w-3.5 h-3.5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                </svg>
-                <span>Meus Casos</span>
-              </Link>
+              <>
+                <Link "bg-rose-500/20 "text-stone-200 ${ : ? className="{`text-sm" font-medium hover:bg-white/[0.06] hover:text-rose-300" href="/chat/lilith" pathname?.startsWith("/chat/lilith") px-3 py-1.5 rounded-lg text-rose-200" transition-all whitespace-nowrap }`}>
+                  Lilith
+                </Link>
+                <Link "bg-rose-500/20 "text-stone-200 ${ : ? className="{`text-sm" font-medium hover:bg-white/[0.06] hover:text-rose-300" href="/chat/reconquista" pathname?.startsWith("/chat/reconquista") px-3 py-1.5 rounded-lg text-rose-200" transition-all whitespace-nowrap }`}>
+                  Reconquista
+                </Link>
+                <Link "bg-purple-500/20 "text-stone-200 ${ : ? className="{`text-sm" font-medium hover:bg-white/[0.06] hover:text-purple-300" href="/chat/mistico" pathname?.startsWith("/chat/mistico") px-3 py-1.5 rounded-lg text-purple-200" transition-all whitespace-nowrap }`}>
+                  Oráculo
+                </Link>
+              </>
             )}
 
-            <Link
-              href="/sobre"
-              className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap"
-            >
+            <Link className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap" href="/sobre">
               Como Funciona
             </Link>
 
             {showTracksMenu && (
-              <Link
-                href="/trilhas"
-                className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap"
-              >
-                Aulas & Guias
+              <Link className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap" href="/trilhas">
+                Aulas
               </Link>
             )}
 
             {showCommunityMenu && (
-              <Link
-                href="/comunidade"
-                className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap"
-              >
+              <Link className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap" href="/comunidade">
                 Comunidade
               </Link>
             )}
@@ -129,36 +123,27 @@ export default function Navbar() {
               </span>
             ) : (
               !hideSalesOnAndroid && (
-                <Link
-                  href="/planos"
-                  className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap"
-                >
+                <Link className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap" href="/planos">
                   Planos
                 </Link>
               )
             )}
 
             {userId && showAffiliateMenu && !hideSalesOnAndroid && (
-              <Link
-                href="/dashboard/afiliado"
-                className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap"
-              >
+              <Link className="text-sm font-medium px-2.5 py-1.5 rounded-lg text-stone-300 hover:bg-white/[0.05] hover:text-rose-300 transition-all whitespace-nowrap" href="/dashboard/afiliado">
                 Afiliados
               </Link>
             )}
 
-            {!nativeMode && <InstallPwaButton />}
+            {!nativeMode && <InstallPwaButton/>}
 
-            <NotificationCenter notifications={notifications} />
+            <NotificationCenter notifications="{notifications}"/>
 
-            <div className="pl-3 border-l border-white/10 flex items-center">
+            <div className="pl-2.5 border-l border-white/10 flex items-center">
               {userId ? (
-                <UserButton afterSignOutUrl="/" />
+                <UserButton afterSignOutUrl="/"/>
               ) : (
-                <Link
-                  href="/sign-in"
-                  className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-rose-500 transition-all shadow-sm whitespace-nowrap"
-                >
+                <Link className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-rose-500 transition-all shadow-sm whitespace-nowrap" href="/sign-in">
                   Entrar
                 </Link>
               )}
@@ -176,24 +161,18 @@ export default function Navbar() {
               </span>
             ) : (
               !hideSalesOnAndroid && (
-                <Link
-                  href="/planos"
-                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 whitespace-nowrap"
-                >
+                <Link className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 whitespace-nowrap" href="/planos">
                   Planos
                 </Link>
               )
             )}
 
-            <NotificationCenter notifications={notifications} />
+            <NotificationCenter notifications="{notifications}"/>
 
             {userId ? (
-              <UserButton afterSignOutUrl="/" />
+              <UserButton afterSignOutUrl="/"/>
             ) : (
-              <Link
-                href="/sign-in"
-                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
-              >
+              <Link className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap" href="/sign-in">
                 Entrar
               </Link>
             )}
@@ -217,34 +196,17 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* GAVETA DO MENU MOBILE */}
+        {/* GAVETA DO MENU MOBILE (OPÇÕES SECUNDÁRIAS E CONTA) */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-white/[0.08] bg-[#180c12]/98 backdrop-blur-xl px-4 py-4 space-y-2 shadow-2xl">
-            {userId && (
-              <Link
-                href="/chat/lilith"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2.5 w-full px-3.5 py-2.5 rounded-xl bg-rose-500/10 text-rose-200 font-semibold text-sm"
-              >
-                <svg className="w-4 h-4 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                </svg>
-                <span>Meus Casos & Consultas</span>
-              </Link>
-            )}
-
-            <Link
-              href="/sobre"
-              onClick={() => setMobileMenuOpen(false)}
+          <div className="md:hidden border-t border-white/[0.08] bg-[#180c12]/98 backdrop-blur-xl px-4 py-4 space-y-1.5 shadow-2xl">
+            <Link href="/sobre" onClick="{()"> setMobileMenuOpen(false)}
               className="block w-full px-3.5 py-2.5 rounded-xl text-stone-200 hover:bg-white/5 text-sm font-medium"
             >
               Como Funciona
             </Link>
 
             {showTracksMenu && (
-              <Link
-                href="/trilhas"
-                onClick={() => setMobileMenuOpen(false)}
+              <Link href="/trilhas" onClick="{()"> setMobileMenuOpen(false)}
                 className="block w-full px-3.5 py-2.5 rounded-xl text-stone-200 hover:bg-white/5 text-sm font-medium"
               >
                 Aulas & Guias
@@ -252,9 +214,7 @@ export default function Navbar() {
             )}
 
             {showCommunityMenu && (
-              <Link
-                href="/comunidade"
-                onClick={() => setMobileMenuOpen(false)}
+              <Link href="/comunidade" onClick="{()"> setMobileMenuOpen(false)}
                 className="block w-full px-3.5 py-2.5 rounded-xl text-stone-200 hover:bg-white/5 text-sm font-medium"
               >
                 Comunidade
@@ -262,9 +222,7 @@ export default function Navbar() {
             )}
 
             {userId && showAffiliateMenu && !hideSalesOnAndroid && (
-              <Link
-                href="/dashboard/afiliado"
-                onClick={() => setMobileMenuOpen(false)}
+              <Link href="/dashboard/afiliado" onClick="{()"> setMobileMenuOpen(false)}
                 className="block w-full px-3.5 py-2.5 rounded-xl text-stone-200 hover:bg-white/5 text-sm font-medium"
               >
                 Painel de Afiliados
@@ -272,32 +230,33 @@ export default function Navbar() {
             )}
 
             <div className="pt-2.5 mt-2 border-t border-white/10 flex items-center justify-between px-3.5 text-xs text-stone-400">
-              <Link
-                href="/privacidade"
-                onClick={() => setMobileMenuOpen(false)}
+              <Link href="/privacidade" onClick="{()"> setMobileMenuOpen(false)}
                 className="hover:text-rose-300 transition-colors"
               >
                 Privacidade
               </Link>
-              <Link
-                href="/excluir-conta"
-                onClick={() => setMobileMenuOpen(false)}
+              <Link href="/excluir-conta" onClick="{()"> setMobileMenuOpen(false)}
                 className="hover:text-rose-300 transition-colors"
               >
                 Excluir Conta
+              </Link>
+              <Link href="/contato" onClick="{()"> setMobileMenuOpen(false)}
+                className="hover:text-rose-300 transition-colors"
+              >
+                Suporte
               </Link>
             </div>
 
             {!nativeMode && (
               <div className="pt-2.5 mt-2 border-t border-white/10 flex items-center px-1">
-                <InstallPwaButton />
+                <InstallPwaButton/>
               </div>
             )}
           </div>
         )}
       </header>
 
-      {!hideSalesOnAndroid && <SalesNotification />}
+      {!hideSalesOnAndroid && <SalesNotification/>}
     </>
   );
 }
