@@ -8,6 +8,13 @@ import AssistantMessageCard from "@/components/AssistantMessageCard";
 import AdBanner from "@/components/AdBanner";
 import { showPostFormInterstitialOnce } from "@/lib/admob";
 import {
+  ensureNotificationPermission,
+  notifyReplyReadyIfBackground,
+  scheduleSmartFollowUp,
+  consumeDueFollowUps,
+  clearFollowUpsForSession,
+} from "@/lib/notifications";
+import {
   useChatTheme,
   ChatThemeButton,
   ChatThemePreviewBar,
@@ -30,6 +37,7 @@ interface Message {
   content: string;
   attachment?: Attachment;
   attachments?: Attachment[];
+  isProactive?: boolean;
 }
 
 interface ChatSession {
@@ -325,6 +333,13 @@ export default function LilithChat() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const modalFileInputRef = useRef<HTMLInputElement>(null);
 
+  const messagesRef = useRef<Message[]>(messages);
+  const activeSessionIdRef = useRef<string>(activeSessionId);
+  const bonusLimitRef = useRef<number>(bonusLimit);
+  messagesRef.current = messages;
+  activeSessionIdRef.current = activeSessionId;
+  bonusLimitRef.current = bonusLimit;
+
   const {
     activeTheme,
     previewTheme,
@@ -348,100 +363,10 @@ export default function LilithChat() {
 
   const BASE_FREE_LIMIT = 5;
   const totalAllowed = BASE_FREE_LIMIT + bonusLimit;
-  const assistantRepliesCount = messages.filter((m) => m.role === "assistant").length;
+  const assistantRepliesCount = messages.filter(
+    (m) => m.role === "assistant" && !m.isProactive
+  ).length;
   const isLimitReached = !isPremium && assistantRepliesCount >= totalAllowed;
-
-  useEffect(() => {
-    let localSessions: ChatSession[] = [];
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
-    } catch (_) {}
-
-    setSessions(localSessions);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
-    } catch (_) {}
-
-    const params = new URLSearchParams(window.location.search);
-    const action = params.get("action");
-    const urlPrompt = params.get("prompt")?.trim() || "";
-    let quickPrompt = urlPrompt;
-    if (!quickPrompt) {
-      try {
-        quickPrompt = sessionStorage.getItem("lilith_quick_prompt")?.trim() || "";
-      } catch (_) {}
-    }
-
-    if (quickPrompt && !initialPromptHandledRef.current) {
-      initialPromptHandledRef.current = true;
-      try {
-        sessionStorage.removeItem("lilith_quick_prompt");
-      } catch (_) {}
-      const draftId = Date.now().toString();
-      setActiveSessionId(draftId);
-      setMessages([]);
-      setBonusLimit(0);
-      window.history.replaceState(null, "", "/chat/lilith");
-      setTimeout(() => {
-        sendRawMessage(quickPrompt, [], draftId, []);
-      }, 60);
-    } else if (action) {
-      const toolPicked = TOOL_CONFIGS[action] || TOOL_CONFIGS.analise;
-      startDraftSession(toolPicked);
-      window.history.replaceState(null, "", "/chat/lilith");
-    } else if (localSessions.length > 0) {
-      setActiveSessionId(localSessions[0].id);
-      setMessages(localSessions[0].messages);
-      setBonusLimit(localSessions[0].bonusLimit || 0);
-    } else {
-      startDraftSession(null);
-    }
-
-    fetch(`/api/history?key=${CLOUD_KEY}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.sessions)) {
-          const cleanCloud = filterNonEmptySessions(d.sessions);
-          if (!action && !quickPrompt && cleanCloud.length > 0) {
-            if (cleanCloud.length >= localSessions.length) {
-              setSessions(cleanCloud);
-              setActiveSessionId(cleanCloud[0].id);
-              setMessages(cleanCloud[0].messages || []);
-              setBonusLimit(cleanCloud[0].bonusLimit || 0);
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
-              } catch (_) {}
-            }
-          }
-        }
-      })
-      .catch(() => {});
-
-    if (localStorage.getItem("lilith_vip_test") === "true") {
-      setIsPremium(true);
-    }
-    fetch("/api/status")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.isPremium) setIsPremium(true);
-      })
-      .catch(() => {});
-  }, []);
-
-  const openToolModal = (tool: ToolConfig) => {
-    setToolForm({ f1: "", f2: "", f3: "" });
-    setSelectedObjective(tool.objectives?.[0] || "");
-    setSelectedFlags([]);
-    setFormError("");
-    setActiveTool(tool);
-  };
-
-  const toggleFlag = (flag: string) => {
-    setSelectedFlags((prev) =>
-      prev.includes(flag) ? prev.filter((item) => item !== flag) : [...prev, flag]
-    );
-  };
 
   const syncToCloud = (nextSessions: ChatSession[]) => {
     fetch("/api/history", {
@@ -503,6 +428,172 @@ export default function LilithChat() {
     });
   };
 
+  const injectDueFollowUps = (
+    targetSessionId: string,
+    baseMsgs: Message[],
+    baseBonus: number
+  ) => {
+    if (!targetSessionId || baseMsgs.length === 0) return;
+    const dueMessages = consumeDueFollowUps("lilith", targetSessionId);
+    if (dueMessages.length === 0) return;
+
+    const proactiveMsgs: Message[] = dueMessages.map((text, idx) => ({
+      id: (Date.now() + idx + 10).toString(),
+      role: "assistant",
+      content: text,
+      isProactive: true,
+    }));
+
+    const nextMsgs = [...baseMsgs, ...proactiveMsgs];
+    setMessages(nextMsgs);
+    setStreamingMsgId(proactiveMsgs[proactiveMsgs.length - 1].id);
+    saveToHistory(nextMsgs, baseBonus, targetSessionId);
+  };
+
+  useEffect(() => {
+    let localSessions: ChatSession[] = [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
+    } catch (_) {}
+
+    setSessions(localSessions);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
+    } catch (_) {}
+
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get("action");
+    const sessionParam = params.get("session")?.trim() || "";
+    const urlPrompt = params.get("prompt")?.trim() || "";
+    let quickPrompt = urlPrompt;
+    if (!quickPrompt) {
+      try {
+        quickPrompt = sessionStorage.getItem("lilith_quick_prompt")?.trim() || "";
+      } catch (_) {}
+    }
+
+    const matchedLocal = sessionParam
+      ? localSessions.find((s) => s.id === sessionParam)
+      : null;
+
+    if (matchedLocal) {
+      setActiveSessionId(matchedLocal.id);
+      setMessages(matchedLocal.messages);
+      setBonusLimit(matchedLocal.bonusLimit || 0);
+      window.history.replaceState(null, "", "/chat/lilith");
+    } else if (quickPrompt && !initialPromptHandledRef.current) {
+      initialPromptHandledRef.current = true;
+      try {
+        sessionStorage.removeItem("lilith_quick_prompt");
+      } catch (_) {}
+      const draftId = Date.now().toString();
+      setActiveSessionId(draftId);
+      setMessages([]);
+      setBonusLimit(0);
+      window.history.replaceState(null, "", "/chat/lilith");
+      setTimeout(() => {
+        sendRawMessage(quickPrompt, [], draftId, []);
+      }, 60);
+    } else if (action) {
+      const toolPicked = TOOL_CONFIGS[action] || TOOL_CONFIGS.analise;
+      startDraftSession(toolPicked);
+      window.history.replaceState(null, "", "/chat/lilith");
+    } else if (localSessions.length > 0) {
+      setActiveSessionId(localSessions[0].id);
+      setMessages(localSessions[0].messages);
+      setBonusLimit(localSessions[0].bonusLimit || 0);
+    } else {
+      startDraftSession(null);
+    }
+
+    fetch(`/api/history?key=${CLOUD_KEY}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.sessions)) {
+          const cleanCloud = filterNonEmptySessions(d.sessions);
+          const matchedCloud = sessionParam
+            ? cleanCloud.find((s) => s.id === sessionParam)
+            : null;
+
+          if (matchedCloud) {
+            setSessions(cleanCloud);
+            setActiveSessionId(matchedCloud.id);
+            setMessages(matchedCloud.messages || []);
+            setBonusLimit(matchedCloud.bonusLimit || 0);
+            window.history.replaceState(null, "", "/chat/lilith");
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
+            } catch (_) {}
+            return;
+          }
+
+          if (!action && !quickPrompt && cleanCloud.length > 0) {
+            if (cleanCloud.length >= localSessions.length) {
+              setSessions(cleanCloud);
+              setActiveSessionId(cleanCloud[0].id);
+              setMessages(cleanCloud[0].messages || []);
+              setBonusLimit(cleanCloud[0].bonusLimit || 0);
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
+              } catch (_) {}
+            }
+          }
+        }
+      })
+      .catch(() => {});
+
+    if (localStorage.getItem("lilith_vip_test") === "true") {
+      setIsPremium(true);
+    }
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.isPremium) setIsPremium(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!activeSessionId) return;
+    injectDueFollowUps(
+      activeSessionId,
+      messagesRef.current,
+      bonusLimitRef.current
+    );
+
+    const handleResume = () => {
+      if (document.visibilityState === "visible" && activeSessionIdRef.current) {
+        injectDueFollowUps(
+          activeSessionIdRef.current,
+          messagesRef.current,
+          bonusLimitRef.current
+        );
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("focus", handleResume);
+    return () => {
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("focus", handleResume);
+    };
+  }, [activeSessionId]);
+
+  const openToolModal = (tool: ToolConfig) => {
+    setToolForm({ f1: "", f2: "", f3: "" });
+    setSelectedObjective(tool.objectives?.[0] || "");
+    setSelectedFlags([]);
+    setFormError("");
+    setActiveTool(tool);
+  };
+
+  const toggleFlag = (flag: string) => {
+    setSelectedFlags((prev) =>
+      prev.includes(flag) ? prev.filter((item) => item !== flag) : [...prev, flag]
+    );
+  };
+
   const startDraftSession = (pickedTool: ToolConfig | null = null) => {
     const newId = Date.now().toString();
     setActiveSessionId(newId);
@@ -527,6 +618,7 @@ export default function LilithChat() {
 
   const deleteSession = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    clearFollowUpsForSession("lilith", id);
     const filtered = sessions.filter((s) => s.id !== id);
     setSessions(filtered);
     try {
@@ -750,6 +842,9 @@ export default function LilithChat() {
     const currentSessionId = overrideSessionId || activeSessionId || Date.now().toString();
     const baseMsgs = overrideBaseMessages ?? messages;
 
+    ensureNotificationPermission();
+    clearFollowUpsForSession("lilith", currentSessionId);
+
     const userMsg: Message = {
       id: Date.now().toString(),
       role: "user",
@@ -777,6 +872,7 @@ export default function LilithChat() {
       });
 
       const data = await res.json();
+      const replyContent = data.reply || "Não consegui processar a resposta.";
       const newReplyId = (Date.now() + 1).toString();
       setStreamingMsgId(newReplyId);
 
@@ -785,11 +881,22 @@ export default function LilithChat() {
         {
           id: newReplyId,
           role: "assistant",
-          content: data.reply || "Não consegui processar a resposta.",
+          content: replyContent,
         },
       ];
       setMessages(withReply);
       saveToHistory(withReply, bonusLimit, currentSessionId);
+
+      notifyReplyReadyIfBackground("lilith", currentSessionId, replyContent);
+
+      if (data.followup?.message && data.followup?.delayHours) {
+        scheduleSmartFollowUp({
+          agent: "lilith",
+          sessionId: currentSessionId,
+          delayHours: data.followup.delayHours,
+          message: data.followup.message,
+        });
+      }
     } catch (err) {
       const withError: Message[] = [
         ...updatedMessages,
@@ -1303,7 +1410,7 @@ export default function LilithChat() {
                     attachments={m.attachments}
                     chatTheme={effectiveTheme}
                   />
-                  {!isPremium && (
+                  {!isPremium && !m.isProactive && (
                     <AdBanner format="rectangle" slotId="LILITH_CHAT_INLINE" />
                   )}
                 </div>

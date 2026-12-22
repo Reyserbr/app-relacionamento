@@ -8,6 +8,13 @@ import AssistantMessageCard from "@/components/AssistantMessageCard";
 import AdBanner from "@/components/AdBanner";
 import { showPostFormInterstitialOnce } from "@/lib/admob";
 import {
+  ensureNotificationPermission,
+  notifyReplyReadyIfBackground,
+  scheduleSmartFollowUp,
+  consumeDueFollowUps,
+  clearFollowUpsForSession,
+} from "@/lib/notifications";
+import {
   useChatTheme,
   ChatThemeButton,
   ChatThemePreviewBar,
@@ -30,6 +37,7 @@ interface Message {
   content: string;
   attachment?: Attachment;
   attachments?: Attachment[];
+  isProactive?: boolean;
 }
 
 interface ChatSession {
@@ -86,6 +94,13 @@ export default function MisticoChat() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const messagesRef = useRef<Message[]>(messages);
+  const activeSessionIdRef = useRef<string>(activeSessionId);
+  const bonusLimitRef = useRef<number>(bonusLimit);
+  messagesRef.current = messages;
+  activeSessionIdRef.current = activeSessionId;
+  bonusLimitRef.current = bonusLimit;
+
   const {
     activeTheme,
     previewTheme,
@@ -111,59 +126,10 @@ export default function MisticoChat() {
   const AD_BONUS_STEP = 2;
 
   const totalAllowed = BASE_FREE_LIMIT + bonusLimit;
-  const assistantRepliesCount = messages.filter((m) => m.role === "assistant").length;
+  const assistantRepliesCount = messages.filter(
+    (m) => m.role === "assistant" && !m.isProactive
+  ).length;
   const isLimitReached = !isPremium && assistantRepliesCount >= totalAllowed;
-
-  useEffect(() => {
-    let localSessions: ChatSession[] = [];
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
-    } catch (_) {}
-
-    setSessions(localSessions);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
-    } catch (_) {}
-
-    if (localSessions.length > 0) {
-      setActiveSessionId(localSessions[0].id);
-      setMessages(localSessions[0].messages);
-      setBonusLimit(localSessions[0].bonusLimit || 0);
-      setShowQuestionnaire(false);
-    } else {
-      startDraftSession(true);
-    }
-
-    fetch(`/api/history?key=${CLOUD_KEY}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.sessions)) {
-          const cleanCloud = filterNonEmptySessions(d.sessions);
-          if (cleanCloud.length > 0 && cleanCloud.length >= localSessions.length) {
-            setSessions(cleanCloud);
-            setActiveSessionId(cleanCloud[0].id);
-            setMessages(cleanCloud[0].messages || []);
-            setBonusLimit(cleanCloud[0].bonusLimit || 0);
-            setShowQuestionnaire(false);
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
-            } catch (_) {}
-          }
-        }
-      })
-      .catch(() => {});
-
-    if (localStorage.getItem("lilith_vip_test") === "true") {
-      setIsPremium(true);
-    }
-    fetch("/api/status")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.isPremium) setIsPremium(true);
-      })
-      .catch(() => {});
-  }, []);
 
   const syncToCloud = (nextSessions: ChatSession[]) => {
     fetch("/api/history", {
@@ -173,10 +139,14 @@ export default function MisticoChat() {
     }).catch(() => {});
   };
 
-  const saveToHistory = (updatedMsgs: Message[], newBonus = bonusLimit) => {
+  const saveToHistory = (
+    updatedMsgs: Message[],
+    newBonus = bonusLimit,
+    overrideSessionId?: string
+  ) => {
     if (!updatedMsgs || updatedMsgs.length === 0) return;
 
-    const targetId = activeSessionId || Date.now().toString();
+    const targetId = overrideSessionId || activeSessionId || Date.now().toString();
     if (!activeSessionId) setActiveSessionId(targetId);
 
     setSessions((prev) => {
@@ -221,6 +191,134 @@ export default function MisticoChat() {
     });
   };
 
+  const injectDueFollowUps = (
+    targetSessionId: string,
+    baseMsgs: Message[],
+    baseBonus: number
+  ) => {
+    if (!targetSessionId || baseMsgs.length === 0) return;
+    const dueMessages = consumeDueFollowUps("mistico", targetSessionId);
+    if (dueMessages.length === 0) return;
+
+    const proactiveMsgs: Message[] = dueMessages.map((text, idx) => ({
+      id: (Date.now() + idx + 10).toString(),
+      role: "assistant",
+      content: text,
+      isProactive: true,
+    }));
+
+    const nextMsgs = [...baseMsgs, ...proactiveMsgs];
+    setMessages(nextMsgs);
+    setStreamingMsgId(proactiveMsgs[proactiveMsgs.length - 1].id);
+    saveToHistory(nextMsgs, baseBonus, targetSessionId);
+  };
+
+  useEffect(() => {
+    let localSessions: ChatSession[] = [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localSessions = filterNonEmptySessions(JSON.parse(raw));
+    } catch (_) {}
+
+    setSessions(localSessions);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localSessions));
+    } catch (_) {}
+
+    const params = new URLSearchParams(window.location.search);
+    const sessionParam = params.get("session")?.trim() || "";
+    const matchedLocal = sessionParam
+      ? localSessions.find((s) => s.id === sessionParam)
+      : null;
+
+    if (matchedLocal) {
+      setActiveSessionId(matchedLocal.id);
+      setMessages(matchedLocal.messages);
+      setBonusLimit(matchedLocal.bonusLimit || 0);
+      setShowQuestionnaire(false);
+      window.history.replaceState(null, "", "/chat/mistico");
+    } else if (localSessions.length > 0) {
+      setActiveSessionId(localSessions[0].id);
+      setMessages(localSessions[0].messages);
+      setBonusLimit(localSessions[0].bonusLimit || 0);
+      setShowQuestionnaire(false);
+    } else {
+      startDraftSession(true);
+    }
+
+    fetch(`/api/history?key=${CLOUD_KEY}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.sessions)) {
+          const cleanCloud = filterNonEmptySessions(d.sessions);
+          const matchedCloud = sessionParam
+            ? cleanCloud.find((s) => s.id === sessionParam)
+            : null;
+
+          if (matchedCloud) {
+            setSessions(cleanCloud);
+            setActiveSessionId(matchedCloud.id);
+            setMessages(matchedCloud.messages || []);
+            setBonusLimit(matchedCloud.bonusLimit || 0);
+            setShowQuestionnaire(false);
+            window.history.replaceState(null, "", "/chat/mistico");
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
+            } catch (_) {}
+            return;
+          }
+
+          if (cleanCloud.length > 0 && cleanCloud.length >= localSessions.length) {
+            setSessions(cleanCloud);
+            setActiveSessionId(cleanCloud[0].id);
+            setMessages(cleanCloud[0].messages || []);
+            setBonusLimit(cleanCloud[0].bonusLimit || 0);
+            setShowQuestionnaire(false);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanCloud));
+            } catch (_) {}
+          }
+        }
+      })
+      .catch(() => {});
+
+    if (localStorage.getItem("lilith_vip_test") === "true") {
+      setIsPremium(true);
+    }
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.isPremium) setIsPremium(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!activeSessionId) return;
+    injectDueFollowUps(
+      activeSessionId,
+      messagesRef.current,
+      bonusLimitRef.current
+    );
+
+    const handleResume = () => {
+      if (document.visibilityState === "visible" && activeSessionIdRef.current) {
+        injectDueFollowUps(
+          activeSessionIdRef.current,
+          messagesRef.current,
+          bonusLimitRef.current
+        );
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("focus", handleResume);
+    return () => {
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("focus", handleResume);
+    };
+  }, [activeSessionId]);
+
   const startDraftSession = (openQuiz = true) => {
     const newId = Date.now().toString();
     setActiveSessionId(newId);
@@ -242,6 +340,7 @@ export default function MisticoChat() {
 
   const deleteSession = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    clearFollowUpsForSession("mistico", id);
     const filtered = sessions.filter((s) => s.id !== id);
     setSessions(filtered);
     try {
@@ -457,6 +556,10 @@ export default function MisticoChat() {
     }
     if ((!textToSend.trim() && attachListToSend.length === 0) || isLoading) return;
 
+    const currentSessionId = activeSessionId || Date.now().toString();
+    ensureNotificationPermission();
+    clearFollowUpsForSession("mistico", currentSessionId);
+
     const userMsg: Message = {
       id: Date.now().toString(),
       role: "user",
@@ -471,7 +574,7 @@ export default function MisticoChat() {
 
     const updatedMessages = [...messages, userMsg];
     setMessages(updatedMessages);
-    saveToHistory(updatedMessages);
+    saveToHistory(updatedMessages, bonusLimit, currentSessionId);
     setInput("");
     setAttachments([]);
     setIsLoading(true);
@@ -484,6 +587,7 @@ export default function MisticoChat() {
       });
 
       const data = await res.json();
+      const replyContent = data.reply || "Não consegui processar a leitura.";
       const newReplyId = (Date.now() + 1).toString();
       setStreamingMsgId(newReplyId);
 
@@ -492,11 +596,22 @@ export default function MisticoChat() {
         {
           id: newReplyId,
           role: "assistant",
-          content: data.reply || "Não consegui processar a leitura.",
+          content: replyContent,
         },
       ];
       setMessages(withReply);
-      saveToHistory(withReply);
+      saveToHistory(withReply, bonusLimit, currentSessionId);
+
+      notifyReplyReadyIfBackground("mistico", currentSessionId, replyContent);
+
+      if (data.followup?.message && data.followup?.delayHours) {
+        scheduleSmartFollowUp({
+          agent: "mistico",
+          sessionId: currentSessionId,
+          delayHours: data.followup.delayHours,
+          message: data.followup.message,
+        });
+      }
     } catch (err) {
       const withError: Message[] = [
         ...updatedMessages,
@@ -981,7 +1096,7 @@ export default function MisticoChat() {
                     attachments={m.attachments}
                     chatTheme={effectiveTheme}
                   />
-                  {!isPremium && (
+                  {!isPremium && !m.isProactive && (
                     <AdBanner format="rectangle" slotId="MISTICO_CHAT_INLINE" />
                   )}
                 </div>
