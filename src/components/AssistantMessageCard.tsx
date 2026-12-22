@@ -1,6 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import {
+  ChatTheme,
+  DisguiseAvatar,
+  formatBubbleTime,
+} from "@/components/ChatDisguise";
 
 interface AttachmentItem {
   name: string;
@@ -17,6 +22,7 @@ interface AssistantMessageCardProps {
   onCopy: (id: string, text: string) => void;
   attachment?: AttachmentItem;
   attachments?: AttachmentItem[];
+  chatTheme?: ChatTheme;
 }
 
 const REPORT_REASONS = [
@@ -35,6 +41,7 @@ export default function AssistantMessageCard({
   onCopy,
   attachment,
   attachments,
+  chatTheme = "default",
 }: AssistantMessageCardProps) {
   const [displayedText, setDisplayedText] = useState(isNew ? "" : content);
   const [isTyping, setIsTyping] = useState(isNew);
@@ -88,7 +95,9 @@ export default function AssistantMessageCard({
       localStorage.setItem(`lilith_fb_${messageId}`, vote);
     } catch (_) {}
 
-    setFeedbackSentMsg(vote === "up" ? "Obrigado pelo feedback!" : "Registrado para calibrar a IA.");
+    setFeedbackSentMsg(
+      vote === "up" ? "Obrigado pelo feedback!" : "Registrado para calibrar a IA."
+    );
     setTimeout(() => setFeedbackSentMsg(""), 3000);
 
     try {
@@ -137,6 +146,7 @@ export default function AssistantMessageCard({
   };
 
   const isPurple = agent === "mistico";
+  const isDisguised = chatTheme !== "default";
 
   const agentBadge =
     agent === "reconquista"
@@ -146,7 +156,6 @@ export default function AssistantMessageCard({
       : "LILITH • CONSULTORIA AMOROSA";
 
   const renderFormattedContent = (raw: string) => {
-    // Remove ### e remove linhas que são apenas "---"
     const cleanText = raw
       .replace(/^#{1,4}\s*/gm, "")
       .replace(/^\s*---+\s*$/gm, "");
@@ -160,7 +169,9 @@ export default function AssistantMessageCard({
             <strong
               key={index}
               className={`font-semibold ${
-                isPurple
+                isDisguised
+                  ? "text-white"
+                  : isPurple
                   ? "text-purple-950 dark:text-purple-200"
                   : "text-rose-950 dark:text-rose-200"
               }`}
@@ -171,7 +182,14 @@ export default function AssistantMessageCard({
         }
         if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
           return (
-            <em key={index} className="italic text-stone-700 dark:text-stone-300 font-medium">
+            <em
+              key={index}
+              className={`italic font-medium ${
+                isDisguised
+                  ? "text-stone-200"
+                  : "text-stone-700 dark:text-stone-300"
+              }`}
+            >
               {token.slice(1, -1)}
             </em>
           );
@@ -184,7 +202,15 @@ export default function AssistantMessageCard({
       const trimmed = para.trim();
       if (!trimmed) return null;
 
-      // Se for uma mensagem sugerida começando com ">" (blockquote), mostra num card elegante
+      if (isDisguised) {
+        const cleanPlain = trimmed.replace(/^>\s*/gm, "");
+        return (
+          <p key={pIdx} className="whitespace-pre-wrap leading-relaxed">
+            {parseInline(cleanPlain)}
+          </p>
+        );
+      }
+
       if (trimmed.startsWith(">")) {
         const cleanQuote = trimmed.replace(/^>\s*/gm, "");
         return (
@@ -201,9 +227,10 @@ export default function AssistantMessageCard({
         );
       }
 
-      const isSectionHeader = /^\*\*([123]\.|LEITURA|A VIRADA|O PRÓXIMO|SINASTRIA|TENDÊNCIA|O PONTO|O CRONOGRAMA|O PLANO)/i.test(
-        trimmed
-      );
+      const isSectionHeader =
+        /^\*\*([123]\.|LEITURA|A VIRADA|O PRÓXIMO|SINASTRIA|TENDÊNCIA|O PONTO|O CRONOGRAMA|O PLANO)/i.test(
+          trimmed
+        );
 
       const isVipCallout =
         /Desbloqueie o (meu Plano|Protocolo|Acesso) Premium/i.test(trimmed) ||
@@ -232,7 +259,9 @@ export default function AssistantMessageCard({
               isPurple ? "border-purple-500/50" : "border-rose-500/50"
             }`}
           >
-            <p className="whitespace-pre-wrap leading-relaxed">{parseInline(trimmed)}</p>
+            <p className="whitespace-pre-wrap leading-relaxed">
+              {parseInline(trimmed)}
+            </p>
           </div>
         );
       }
@@ -252,6 +281,257 @@ export default function AssistantMessageCard({
       ? [attachment]
       : [];
 
+  const reportModal = showReportModal && (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-[#1c0d15] border border-stone-200 dark:border-rose-300/20 rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-serif font-bold text-stone-900 dark:text-white">
+              Denunciar resposta da IA
+            </h3>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+              Ajude-nos a manter o aplicativo seguro sinalizando conteúdos inadequados.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowReportModal(false)}
+            className="w-7 h-7 rounded-full bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300 text-xs font-bold flex items-center justify-center shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleReportSubmit} className="space-y-3 text-xs">
+          <div className="space-y-1.5">
+            {REPORT_REASONS.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setSelectedReason(reason)}
+                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all font-medium ${
+                  selectedReason === reason
+                    ? "bg-rose-600/15 border-rose-500 text-rose-800 dark:text-rose-200"
+                    : "bg-stone-50 dark:bg-white/5 border-stone-200 dark:border-white/10 text-stone-700 dark:text-stone-300"
+                }`}
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+
+          <textarea
+            rows={2}
+            value={reportDetails}
+            onChange={(e) => setReportDetails(e.target.value)}
+            placeholder="Detalhes adicionais (opcional)..."
+            className="w-full rounded-xl px-3 py-2 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15 text-stone-800 dark:text-stone-100 text-xs"
+          />
+
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowReportModal(false)}
+              className="flex-1 py-2.5 rounded-xl bg-stone-100 dark:bg-white/10 text-stone-700 dark:text-stone-300 font-semibold"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submittingReport}
+              className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold shadow disabled:opacity-50"
+            >
+              {submittingReport ? "Enviando..." : "Enviar Denúncia"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+
+  // TEMPLATE DISCRETO: WHATSAPP
+  if (chatTheme === "whatsapp") {
+    return (
+      <div className="w-full flex flex-col items-start">
+        <div className="max-w-[88%] sm:max-w-[78%] rounded-xl rounded-tl-none bg-[#202c33] text-[#e9edef] px-3.5 py-2.5 shadow-sm">
+          {allAttachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {allAttachments.map((att, idx) => (
+                <div key={idx} className="rounded-lg overflow-hidden bg-black/20 p-1 max-w-xs">
+                  {att.mimeType.startsWith("image/") && (
+                    <img src={att.previewUrl} alt="Anexo" className="max-h-60 rounded object-contain" />
+                  )}
+                  {att.mimeType.startsWith("audio/") && (
+                    <audio controls src={att.previewUrl} className="w-full" />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="space-y-2.5 text-[14px] leading-relaxed">
+            {renderFormattedContent(displayedText)}
+            {isTyping && (
+              <span className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-[#00a884] animate-pulse" />
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 mt-1.5">
+            {isTyping ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDisplayedText(content);
+                  setIsTyping(false);
+                }}
+                className="text-[10px] text-[#8696a0] hover:text-white underline"
+              >
+                ver tudo
+              </button>
+            ) : (
+              <span />
+            )}
+            <span className="text-[10px] text-[#8696a0]">
+              {formatBubbleTime(messageId)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 mt-1 px-1 text-[10px] text-[#8696a0]">
+          <button
+            type="button"
+            onClick={() => onCopy(messageId, content)}
+            className="hover:text-[#e9edef] transition-colors"
+          >
+            {copiedId === messageId ? "Copiado" : "Copiar"}
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => handleFeedback("up")}
+            className={feedback === "up" ? "text-[#00a884] font-semibold" : "hover:text-[#e9edef]"}
+          >
+            Útil
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => handleFeedback("down")}
+            className={feedback === "down" ? "text-amber-400 font-semibold" : "hover:text-[#e9edef]"}
+          >
+            Ajustar
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            disabled={reported}
+            onClick={() => {
+              if (!reported) setShowReportModal(true);
+            }}
+            className={reported ? "text-amber-400" : "hover:text-amber-400"}
+          >
+            {reported ? "Reportado" : "Reportar"}
+          </button>
+          {feedbackSentMsg && (
+            <span className="text-[#00a884] ml-1">{feedbackSentMsg}</span>
+          )}
+        </div>
+
+        {reportModal}
+      </div>
+    );
+  }
+
+  // TEMPLATE DISCRETO: INSTAGRAM DIRECT
+  if (chatTheme === "instagram") {
+    return (
+      <div className="w-full flex flex-col items-start">
+        <div className="flex items-end gap-2 max-w-[90%] sm:max-w-[78%]">
+          <DisguiseAvatar theme="instagram" size="sm" />
+          <div className="rounded-3xl rounded-bl-md bg-[#262626] text-[#f5f5f5] px-4 py-2.5">
+            {allAttachments.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {allAttachments.map((att, idx) => (
+                  <div key={idx} className="rounded-2xl overflow-hidden bg-black/30 p-1 max-w-xs">
+                    {att.mimeType.startsWith("image/") && (
+                      <img src={att.previewUrl} alt="Anexo" className="max-h-60 rounded-xl object-contain" />
+                    )}
+                    {att.mimeType.startsWith("audio/") && (
+                      <audio controls src={att.previewUrl} className="w-full" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2.5 text-[14px] leading-relaxed">
+              {renderFormattedContent(displayedText)}
+              {isTyping && (
+                <span className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-[#8b5cf6] animate-pulse" />
+              )}
+            </div>
+
+            {isTyping && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDisplayedText(content);
+                  setIsTyping(false);
+                }}
+                className="mt-1.5 text-[10px] text-[#a8a8a8] hover:text-white underline"
+              >
+                mostrar tudo
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 mt-1 pl-8 text-[10px] text-[#737373]">
+          <button
+            type="button"
+            onClick={() => onCopy(messageId, content)}
+            className="hover:text-stone-200 transition-colors"
+          >
+            {copiedId === messageId ? "Copiado" : "Copiar"}
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => handleFeedback("up")}
+            className={feedback === "up" ? "text-[#3797f0] font-semibold" : "hover:text-stone-200"}
+          >
+            Curtir
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => handleFeedback("down")}
+            className={feedback === "down" ? "text-amber-400 font-semibold" : "hover:text-stone-200"}
+          >
+            Ajustar
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            disabled={reported}
+            onClick={() => {
+              if (!reported) setShowReportModal(true);
+            }}
+            className={reported ? "text-amber-400" : "hover:text-amber-400"}
+          >
+            {reported ? "Reportado" : "Reportar"}
+          </button>
+          {feedbackSentMsg && (
+            <span className="text-[#3797f0] ml-1">{feedbackSentMsg}</span>
+          )}
+        </div>
+
+        {reportModal}
+      </div>
+    );
+  }
+
+  // TEMPLATE PADRÃO LILITHLOVE
   return (
     <div className="w-full flex items-start gap-3 sm:gap-4 py-2">
       <div
@@ -406,73 +686,7 @@ export default function AssistantMessageCard({
         </div>
       </div>
 
-      {showReportModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1c0d15] border border-stone-200 dark:border-rose-300/20 rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-serif font-bold text-stone-900 dark:text-white">
-                  Denunciar resposta da IA
-                </h3>
-                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                  Ajude-nos a manter o aplicativo seguro sinalizando conteúdos inadequados.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowReportModal(false)}
-                className="w-7 h-7 rounded-full bg-stone-100 dark:bg-white/10 text-stone-600 dark:text-stone-300 text-xs font-bold flex items-center justify-center shrink-0"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleReportSubmit} className="space-y-3 text-xs">
-              <div className="space-y-1.5">
-                {REPORT_REASONS.map((reason) => (
-                  <button
-                    key={reason}
-                    type="button"
-                    onClick={() => setSelectedReason(reason)}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all font-medium ${
-                      selectedReason === reason
-                        ? "bg-rose-600/15 border-rose-500 text-rose-800 dark:text-rose-200"
-                        : "bg-stone-50 dark:bg-white/5 border-stone-200 dark:border-white/10 text-stone-700 dark:text-stone-300"
-                    }`}
-                  >
-                    {reason}
-                  </button>
-                ))}
-              </div>
-
-              <textarea
-                rows={2}
-                value={reportDetails}
-                onChange={(e) => setReportDetails(e.target.value)}
-                placeholder="Detalhes adicionais (opcional)..."
-                className="w-full rounded-xl px-3 py-2 bg-stone-50 dark:bg-[#140a0f] border border-stone-200 dark:border-white/15 text-stone-800 dark:text-stone-100 text-xs"
-              />
-
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowReportModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-stone-100 dark:bg-white/10 text-stone-700 dark:text-stone-300 font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingReport}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold shadow disabled:opacity-50"
-                >
-                  {submittingReport ? "Enviando..." : "Enviar Denúncia"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {reportModal}
     </div>
   );
 }
