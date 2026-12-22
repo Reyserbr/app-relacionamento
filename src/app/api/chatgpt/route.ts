@@ -3,6 +3,35 @@ import { LILITH_PROMPT, RECONQUISTA_PROMPT, MISTICO_PROMPT } from "./prompts";
 
 export const runtime = "edge";
 
+function extractFollowUp(rawReply: string): {
+  cleanReply: string;
+  followup: { delayHours: number; message: string } | null;
+} {
+  const regex =
+    /\[\[FOLLOWUP_HOURS:\s*(\d+)\s*\|\s*FOLLOWUP_MSG:\s*([\s\S]*?)\]\]/i;
+  const match = rawReply.match(regex);
+  if (!match) {
+    return { cleanReply: rawReply.trim(), followup: null };
+  }
+
+  const rawHours = parseInt(match[1], 10);
+  const rawMsg = (match[2] || "").replace(/\s+/g, " ").trim().slice(0, 180);
+  const cleanReply = rawReply.replace(regex, "").trim();
+
+  if (!Number.isFinite(rawHours) || rawHours <= 0 || !rawMsg) {
+    return { cleanReply, followup: null };
+  }
+
+  const delayHours = Math.min(168, Math.max(1, rawHours));
+  return {
+    cleanReply,
+    followup: {
+      delayHours,
+      message: rawMsg,
+    },
+  };
+}
+
 export async function POST(req: Request) {
   try {
     const { messages, agent, isPremium } = await req.json();
@@ -18,16 +47,19 @@ export async function POST(req: Request) {
     const isMistico = agent === "mistico";
 
     let systemPrompt = LILITH_PROMPT;
-    let modelConfirmation = "Entendido. Serei a Lilith, conselheira geral de conversas e relacionamentos.";
+    let modelConfirmation =
+      "Entendido. Serei a Lilith, conselheira geral de conversas e relacionamentos.";
 
     if (isReconquista) {
       systemPrompt = RECONQUISTA_PROMPT;
-      modelConfirmation = "Entendido. Atuarei como a Especialista Avançada em Reconquista.";
+      modelConfirmation =
+        "Entendido. Atuarei como a Especialista Avançada em Reconquista.";
     }
 
     if (isMistico) {
       systemPrompt = MISTICO_PROMPT;
-      modelConfirmation = "Entendido. Atuarei como o Astrólogo e Oráculo do Amor.";
+      modelConfirmation =
+        "Entendido. Atuarei como o Astrólogo e Oráculo do Amor.";
     }
 
     if (isPremium) {
@@ -47,7 +79,7 @@ export async function POST(req: Request) {
 Entregue análises claras, empáticas e úteis sobre o relato. Quando for o módulo especializado (Reconquista ou Oráculo), entregue o diagnóstico comportamental inicial, reservando protocolos completos e roteiros finais avançados para o acesso completo.`;
     }
 
-    // Diferenciação de profundidade entre Lilith (IA Geral 5+5) e Operação Reconquista (Especializada)
+    // Diferenciação de profundidade entre Lilith (IA Geral) e Operação Reconquista (Especializada)
     if (!isReconquista && !isMistico) {
       systemPrompt += `\n\n[ESCOPO DA LILITH — IA GERAL]:
 - Você é a IA geral do aplicativo para conversas, paquera, Instagram, apps de namoro, red flags e conselhos gerais de relacionamento.
@@ -66,6 +98,14 @@ Entregue análises claras, empáticas e úteis sobre o relato. Quando for o mód
 Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.):
 - Nos prints, as mensagens enviadas PELO USUÁRIO geralmente ficam nos balões do lado DIREITO (coloridos: verdes, azuis ou roxos), enquanto as mensagens da OUTRA PESSOA ficam nos balões do lado ESQUERDO (escuros/cinzas ou brancos).
 - Se houver vários prints na mesma mensagem, leia-os em ordem cronológica sequencial antes de dar o diagnóstico.`;
+
+    // Acompanhamento proativo estilo amigo (Muse)
+    systemPrompt += `\n\n[SISTEMA DE ACOMPANHAMENTO PROATIVO — ESTILO AMIGO]:
+- Observe se o relato do usuário envolve uma ação, plano, encontro, período de silêncio/Contato Zero ou espera por resposta/atitude de outra pessoa (ex.: mandou mensagem e está esperando retorno, vai aplicar uma estratégia hoje ou amanhã, tem um encontro marcado, vai segurar o silêncio por alguns dias).
+- SOMENTE quando existir uma ação, espera ou plano concreto (não inclua em dúvidas puramente genéricas), acrescente na ÚLTIMA linha isolada da sua resposta esta tag oculta:
+[[FOLLOWUP_HOURS:X|FOLLOWUP_MSG:Mensagem curta, calorosa e humana de retorno]]
+- Substitua X por um número inteiro de horas entre 6 e 72 coerente com o prazo (ex.: 18 ou 24 para esperar resposta/ação entre hoje e amanhã; 48 ou 72 para Contato Zero ou planos de alguns dias).
+- A mensagem após FOLLOWUP_MSG deve ter no máximo 140 caracteres, sem markdown e sem aspas externas, soando como um amigo próximo perguntando se deu certo ou se a pessoa respondeu.`;
 
     const rawList = Array.isArray(messages) ? messages : [];
     const cleanedMessages: any[] = [];
@@ -173,7 +213,10 @@ Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.)
         if (res.ok) {
           const data = await res.json();
           const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (replyText) return NextResponse.json({ reply: replyText });
+          if (replyText) {
+            const { cleanReply, followup } = extractFollowUp(replyText);
+            return NextResponse.json({ reply: cleanReply, followup });
+          }
         } else {
           const errBody = await res.text().catch(() => "");
           lastError = `[${modelName} -> Status ${res.status} ${errBody.slice(0, 60)}]`;
@@ -186,10 +229,12 @@ Quando o usuário enviar 1 ou mais imagens (prints de WhatsApp, Instagram, etc.)
 
     return NextResponse.json({
       reply: `Estou finalizando uma leitura intensa agora (${lastError}). Aguarde 5 segundos e clique em Reenviar.`,
+      followup: null,
     });
   } catch (error: any) {
     return NextResponse.json({
       reply: `Erro ao processar envio: ${error.message}`,
+      followup: null,
     });
   }
 }
