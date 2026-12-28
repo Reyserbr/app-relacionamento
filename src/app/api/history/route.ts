@@ -1,63 +1,41 @@
-import { NextRequest, NextResponse } from "next/server";
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { NextRequest, NextResponse } from 'next/server';
+import { getSessionUser, getClientIp, getDeviceLabel } from '@/lib/auth';
+import { findUserByEmail, recordUserActivity } from '@/lib/baserow';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
-// Busca o histórico salvo na nuvem da conta do usuário
-export async function GET(req: NextRequest) {
-  try {
-    const { userId } = await auth();
-    if (!userId) return NextResponse.json({ sessions: null });
-
-    const key = req.nextUrl.searchParams.get("key") || "lilith";
-    const client = typeof clerkClient === "function" ? await (clerkClient as any)() : clerkClient;
-    const user = await client.users.getUser(userId);
-    const allHistory = (user.unsafeMetadata?.chatHistory as Record<string, any>) || {};
-
-    return NextResponse.json({ sessions: allHistory[key] || null });
-  } catch (e) {
-    return NextResponse.json({ sessions: null });
-  }
+export async function GET() {
+  return NextResponse.json({ sessions: null });
 }
 
-// Salva o histórico na nuvem da conta (sincroniza PC e Celular)
 export async function POST(req: NextRequest) {
   try {
-    const { userId } = await auth();
-    if (!userId) return NextResponse.json({ ok: false });
+    const session = await getSessionUser();
+    if (!session) return NextResponse.json({ ok: false });
 
     const { key, sessions } = await req.json();
-    if (!key || !Array.isArray(sessions)) return NextResponse.json({ ok: false });
+    if (!key || !Array.isArray(sessions) || sessions.length === 0) {
+      return NextResponse.json({ ok: false });
+    }
 
-    // Limita às últimas 10 sessões e últimas 25 mensagens por sessão para ficar leve e rápido
-    const compactSessions = sessions.slice(0, 10).map((s: any) => ({
-      id: s.id,
-      title: s.title,
-      updatedAt: s.updatedAt,
-      bonusLimit: s.bonusLimit || 0,
-      messages: (s.messages || []).slice(-25).map((m: any) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-      })),
-    }));
+    const latest = sessions[0];
+    const msgCount = Array.isArray(latest?.messages) ? latest.messages.length : 0;
+    const moduleName = String(key).toUpperCase();
 
-    const client = typeof clerkClient === "function" ? await (clerkClient as any)() : clerkClient;
-    const user = await client.users.getUser(userId);
-    const currentHistory = (user.unsafeMetadata?.chatHistory as Record<string, any>) || {};
-
-    await client.users.updateUserMetadata(userId, {
-      unsafeMetadata: {
-        ...user.unsafeMetadata,
-        chatHistory: {
-          ...currentHistory,
-          [key]: compactSessions,
-        },
-      },
-    });
+    const user = await findUserByEmail(session.email);
+    if (user?.id) {
+      const ip = getClientIp(req);
+      const device = getDeviceLabel(req);
+      await recordUserActivity(
+        user,
+        `USO IA (${moduleName}) — ${msgCount} msg(s) na conversa`,
+        ip,
+        device
+      );
+    }
 
     return NextResponse.json({ ok: true });
-  } catch (e) {
+  } catch (_) {
     return NextResponse.json({ ok: false });
   }
 }
